@@ -339,12 +339,21 @@ def przyjmij() -> dict:
 	frappe.only_for(ROLA_INTEGRACJI)
 	_sprawdz_limit_zadan()
 
-	ladunek = {}
 	try:
 		ladunek = _wczytaj_ladunek()
+	except LadunekOdrzucony as blad:
+		_zapisz_odrzucenie(dict(frappe.form_dict), blad.powod)
+		return {"status": "odrzucony", "powod": blad.powod}
+	return przyjmij_ladunek(ladunek)
+
+
+def przyjmij_ladunek(ladunek: dict) -> dict:
+	"""Wspólny środek `przyjmij` i powiadomień Meta (`crm.api.leady_meta`, ops#437), bez bramki
+	roli i limitu, które należą do wywołującego. Odpowiedzi jak w docstringu modułu."""
+	try:
 		dane = zbuduj_leada_z_webhooka(ladunek, frappe.utils.today())
 	except LadunekOdrzucony as blad:
-		_zapisz_odrzucenie(ladunek or dict(frappe.form_dict), blad.powod)
+		_zapisz_odrzucenie(ladunek, blad.powod)
 		return {"status": "odrzucony", "powod": blad.powod}
 
 	istniejacy = frappe.db.get_value("CRM Lead", {"facebook_lead_id": dane["facebook_lead_id"]}, "name")

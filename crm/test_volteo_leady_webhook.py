@@ -9,16 +9,21 @@ from crm.volteo_leady_import import SEPARATOR_UWAG
 from crm.volteo_leady_webhook import (
 	IMIE_ZASTEPCZE,
 	LIMIT_ZADAN_NA_MINUTE,
+	MAKS_LEADOW_W_POWIADOMIENIU,
 	ODPOWIEDZI_POSIADA_PV,
 	ODPOWIEDZI_SYSTEM_ROZLICZEN,
 	UWAGA_KOD_SPOZA_BAZY,
 	LadunekOdrzucony,
 	dane_z_kodu_pocztowego,
+	data_zgloszenia_meta,
+	etykieta_kampanii_meta,
+	id_leadow_z_powiadomienia,
 	juz_scalone,
 	kampania_czytelna,
 	kampania_do_filtra,
 	kampania_z_uwag,
 	klucz_limitu,
+	ladunek_z_leada_meta,
 	limit_przekroczony,
 	linia_ponownego_zgloszenia,
 	normalizuj_date_zgloszenia,
@@ -26,6 +31,7 @@ from crm.volteo_leady_webhook import (
 	normalizuj_posiada_pv,
 	normalizuj_produkt_reklamy,
 	normalizuj_system_rozliczen,
+	odpowiedz_weryfikacji,
 	opis_posiada_pv,
 	pola_do_scalenia,
 	rozpoznaj_posiada_pv,
@@ -790,6 +796,160 @@ class TestLimitPrzekroczony(unittest.TestCase):
 	def test_wlasny_limit(self):
 		self.assertFalse(limit_przekroczony(10, limit=10))
 		self.assertTrue(limit_przekroczony(11, limit=10))
+
+
+def lead_meta(**nadpisz):
+	"""Lead z Graph API w ksztalcie formularza [PE] MAGAZYN 12.2026 (klucze z produkcji, dane zmyslone)."""
+	baza = {
+		"id": "1933415194309642",
+		"created_time": "2026-12-05T23:30:00+0000",
+		"form_id": "1177292064857576",
+		"adset_name": "WROCŁAW NYSA",
+		"campaign_name": "[PE][LEADY MAGAZYN][12.2026]",
+		"field_data": [
+			{"name": "czy_masz_już_instalację_fotowoltaiczną?", "values": ["tak,_bez_magazynu"]},
+			{"name": "na_jakim_rozliczeniu_jesteś?", "values": ["nowe_zasady_(net-billing)"]},
+			{"name": "imię_i_nazwisko", "values": ["jan KOWALSKI"]},
+			{"name": "numer_telefonu", "values": ["+48604932720"]},
+			{"name": "kod_pocztowy", "values": ["50-001"]},
+		],
+	}
+	baza.update(nadpisz)
+	return baza
+
+
+class TestEtykietaKampaniiMeta(unittest.TestCase):
+	def test_region_z_zestawu_i_miesiac_z_kampanii(self):
+		self.assertEqual(
+			etykieta_kampanii_meta("WROCŁAW NYSA", "[PE][LEADY MAGAZYN][12.2026]"), "Wrocław Nysa, 12.2026"
+		)
+		self.assertEqual(
+			etykieta_kampanii_meta("LUBLIN DĘBLIN", "[PE][LEADY MAGAZYN][12.2026]"), "Lublin Dęblin, 12.2026"
+		)
+
+	def test_data_dzienna_w_kampanii(self):
+		self.assertEqual(
+			etykieta_kampanii_meta("ŁÓDŹ", "[PE][KAMPANIA LEADOWA][ŁÓDŹ][04.12.2026]"), "Łódź, 04.12"
+		)
+
+	def test_kampania_bez_terminu(self):
+		self.assertEqual(etykieta_kampanii_meta("GORZÓW", "Kampania bez nawiasów"), "Gorzów")
+
+	def test_zestaw_w_nawiasach_daje_etykiete_z_kampanii(self):
+		self.assertEqual(
+			etykieta_kampanii_meta(
+				"[S][ŁÓDŹ][CENÓWKA][26.11.2026]", "[S][KAMPANIA LEADOWA][ŁÓDŹ][24.11.2026]"
+			),
+			"Łódź, 24.11",
+		)
+
+	def test_brak_zestawu(self):
+		self.assertEqual(
+			etykieta_kampanii_meta(None, "[PE][LEADY MAGAZYN][12.2026]"), "Leady Magazyn, 12.2026"
+		)
+		self.assertEqual(etykieta_kampanii_meta(None, None), "")
+
+	def test_segment_pe_pomijany(self):
+		self.assertEqual(kampania_czytelna("[PE][TRÓJMIASTO][04.12.2026]"), "Trójmiasto, 04.12")
+
+
+class TestLadunekZLeadaMeta(unittest.TestCase):
+	def test_mapowanie_formularza_pe(self):
+		wynik = ladunek_z_leada_meta(lead_meta())
+		self.assertEqual(wynik["telefon"], "+48604932720")
+		self.assertEqual(wynik["imie_nazwisko"], "jan KOWALSKI")
+		self.assertEqual(wynik["kod_pocztowy"], "50-001")
+		self.assertEqual(wynik["posiada_pv"], "tak,_bez_magazynu")
+		self.assertEqual(wynik["system_rozliczen"], "nowe_zasady_(net-billing)")
+		self.assertEqual(wynik["facebook_lead_id"], "1933415194309642")
+		self.assertEqual(wynik["facebook_form_id"], "1177292064857576")
+		self.assertEqual(wynik["kampania"], "Wrocław Nysa, 12.2026")
+		self.assertNotIn("odpowiedzi", wynik)
+
+	def test_data_w_strefie_warszawskiej(self):
+		self.assertEqual(ladunek_z_leada_meta(lead_meta())["data_zgloszenia"], "2026-12-06")
+		self.assertEqual(data_zgloszenia_meta("2026-12-05T10:00:00+0000"), "2026-12-05")
+		self.assertEqual(data_zgloszenia_meta("zle"), "")
+
+	def test_pelna_sciezka_do_pol_leada(self):
+		dane = zbuduj_leada_z_webhooka(ladunek_z_leada_meta(lead_meta()), DZIS)
+		self.assertEqual(dane["custom_posiadane_produkty"], "PV")
+		self.assertEqual(dane["custom_zasady_dotacji"], "Nowe zasady")
+		self.assertEqual(dane["custom_kampania_fb"], "Wrocław Nysa 12.2026")
+		self.assertEqual(dane["custom_install_postal_code"], "50-001")
+		self.assertEqual(dane["custom_import_date"], "2026-12-06")
+		self.assertEqual(uwagi(dane)[0], "Kampania: Wrocław Nysa, 12.2026")
+
+	def test_brak_pv_bez_zasad(self):
+		lead = lead_meta(
+			field_data=[
+				{"name": "czy_masz_już_instalację_fotowoltaiczną?", "values": ["nie_mam_jeszcze"]},
+				{"name": "na_jakim_rozliczeniu_jesteś?", "values": ["stare_zasady"]},
+				{"name": "numer_telefonu", "values": ["604932720"]},
+			]
+		)
+		dane = zbuduj_leada_z_webhooka(ladunek_z_leada_meta(lead), DZIS)
+		self.assertNotIn("custom_posiadane_produkty", dane)
+		self.assertNotIn("custom_zasady_dotacji", dane)
+
+	def test_nieznane_pytanie_trafia_do_uwag(self):
+		lead = lead_meta(
+			field_data=lead_meta()["field_data"] + [{"name": "kiedy_dzwonic?", "values": ["po_16"]}]
+		)
+		wynik = ladunek_z_leada_meta(lead)
+		self.assertEqual(wynik["odpowiedzi"], [{"name": "kiedy_dzwonic?", "values": ["po_16"]}])
+		self.assertIn("Kiedy dzwonic: po 16", uwagi(zbuduj_leada_z_webhooka(wynik, DZIS)))
+
+	def test_nie_mutuje(self):
+		lead = lead_meta()
+		kopia = copy.deepcopy(lead)
+		ladunek_z_leada_meta(lead)
+		self.assertEqual(lead, kopia)
+
+
+def powiadomienie(*id_leadow, strona="142124764686066", pole="leadgen"):
+	return {
+		"object": "page",
+		"entry": [
+			{
+				"id": strona,
+				"time": 1,
+				"changes": [{"field": pole, "value": {"leadgen_id": i, "page_id": strona}}],
+			}
+			for i in id_leadow
+		],
+	}
+
+
+class TestPowiadomienieMeta(unittest.TestCase):
+	STRONA = "142124764686066"
+
+	def test_id_leada(self):
+		self.assertEqual(
+			id_leadow_z_powiadomienia(powiadomienie("444444444444"), self.STRONA), ["444444444444"]
+		)
+
+	def test_bez_powtorek_i_z_limitem(self):
+		ids = [str(10**11 + n) for n in range(MAKS_LEADOW_W_POWIADOMIENIU + 5)]
+		wynik = id_leadow_z_powiadomienia(powiadomienie(ids[0], ids[0], *ids[1:]), self.STRONA)
+		self.assertEqual(wynik, ids[:MAKS_LEADOW_W_POWIADOMIENIU])
+
+	def test_obca_strona_inne_pole_zle_id(self):
+		self.assertEqual(
+			id_leadow_z_powiadomienia(powiadomienie("444444444444", strona="1"), self.STRONA), []
+		)
+		self.assertEqual(
+			id_leadow_z_powiadomienia(powiadomienie("444444444444", pole="feed"), self.STRONA), []
+		)
+		self.assertEqual(id_leadow_z_powiadomienia(powiadomienie("12/../me"), self.STRONA), [])
+		self.assertEqual(id_leadow_z_powiadomienia({"object": "user"}, self.STRONA), [])
+		self.assertEqual(id_leadow_z_powiadomienia("smieci", self.STRONA), [])
+
+	def test_weryfikacja(self):
+		self.assertEqual(odpowiedz_weryfikacji("subscribe", "sekret", "123", "sekret"), "123")
+		self.assertIsNone(odpowiedz_weryfikacji("subscribe", "zly", "123", "sekret"))
+		self.assertIsNone(odpowiedz_weryfikacji("unsubscribe", "sekret", "123", "sekret"))
+		self.assertIsNone(odpowiedz_weryfikacji("subscribe", "", "123", None))
 
 
 if __name__ == "__main__":
