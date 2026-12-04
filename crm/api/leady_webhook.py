@@ -344,7 +344,7 @@ def przyjmij() -> dict:
 	except LadunekOdrzucony as blad:
 		_zapisz_odrzucenie(dict(frappe.form_dict), blad.powod)
 		return {"status": "odrzucony", "powod": blad.powod}
-	return przyjmij_ladunek(ladunek or dict(frappe.form_dict))
+	return przyjmij_ladunek(ladunek)
 
 
 def przyjmij_ladunek(ladunek: dict) -> dict:
