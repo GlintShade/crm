@@ -17,11 +17,13 @@ rozpoznac, NIE gubi leada: surowa wartosc trafia jako linia do
 `custom_uwagi_import`, a pole docelowe zostaje puste.
 """
 
+import hmac
 import re
 import unicodedata
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from crm.volteo_leady_import import (
 	SEPARATOR_UWAG,
@@ -296,7 +298,7 @@ Czytaja go `kampania_z_uwag` i SMS dyzurny (`crm.volteo_dyzury.wyciagnij_z_uwag`
 
 _SEGMENT_KAMPANII = re.compile(r"\[([^\]]*)\]")
 _DATA_KAMPANII = re.compile(r"^(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?$")
-_SEGMENTY_KAMPANII_POMIJANE = frozenset({"S"})
+_SEGMENTY_KAMPANII_POMIJANE = frozenset({"S", "PE"})
 
 
 def kampania_czytelna(kampania: Any) -> str:
@@ -658,3 +660,136 @@ def pola_do_scalenia(istniejacy: Mapping[str, Any], nowy: Mapping[str, Any]) -> 
 		if not istniejacy.get(pole) and nowy.get(pole):
 			wynik[pole] = nowy[pole]
 	return wynik
+
+
+# --- Powiadomienia Meta `leadgen` i lead z Graph API (ops#437) ---------------------------
+# Meta wysyla do `crm.api.leady_meta.webhook` samo ID leada; adapter pobiera lead z Graph API
+# (`GET /{leadgen_id}`) i zamienia go tutaj na ladunek w ksztalcie Make, wiec dalej idzie ta
+# sama sciezka co webhook Make (`zbuduj_leada_z_webhooka`, scalanie, przydzial, SMS).
+
+_MIESIAC_KAMPANII = re.compile(r"^(\d{1,2})\.(\d{4})$")
+_WZOR_ID_LEADA = re.compile(r"^\d{5,25}$")
+MAKS_LEADOW_W_POWIADOMIENIU: int = 50
+"""Gorna granica ID z jednego powiadomienia (Meta wysyla zwykle jedno; hamulec na zalanie kolejki)."""
+
+_POLA_FORMULARZA_META: tuple[tuple[str, tuple[str, ...]], ...] = (
+	("telefon", ("telefon", "phone")),
+	("kod_pocztowy", ("kod", "post", "zip")),
+	("posiada_pv", ("fotowolt",)),
+	("system_rozliczen", ("rozlicz",)),
+	("imie_nazwisko", ("imie", "nazwisk", "full_name")),
+	("miasto", ("miasto", "miejscow", "city")),
+)
+"""Klucz ladunku Make i fragmenty klucza pytania Meta (male litery, bez polskich znakow).
+Pierwsze trafienie wygrywa, dlatego telefon i kod sa przed imieniem."""
+
+
+def _pole_ladunku_meta(klucz_pytania: str) -> str | None:
+	klucz = _bez_diakrytykow(klucz_pytania.lower())
+	for pole, fragmenty in _POLA_FORMULARZA_META:
+		if any(f in klucz for f in fragmenty):
+			return pole
+	return None
+
+
+def etykieta_kampanii_meta(zestaw: Any, kampania: Any) -> str:
+	"""Etykieta kampanii dla CC z nazw z Graph API.
+
+	Region z nazwy zestawu reklam (`WROCŁAW NYSA` -> `Wrocław Nysa`), termin z ostatniego
+	segmentu daty w nazwie kampanii (`[PE][LEADY MAGAZYN][12.2026]` -> `12.2026`,
+	`[...][04.12.2026]` -> `04.12`): `Wrocław Nysa, 12.2026`. Zestaw pusty (lead organiczny)
+	albo nazwany w nawiasach (stary styl `[S][WROCŁAW][MAG][...]`): etykieta z nazwy kampanii
+	przez `kampania_czytelna`, jak dla Make."""
+	nazwa_zestawu = _tekst(zestaw)
+	nazwa_kampanii = _tekst(kampania)
+	if not nazwa_zestawu or "[" in nazwa_zestawu:
+		return kampania_czytelna(nazwa_kampanii)
+	region = nazwa_zestawu.title() if nazwa_zestawu == nazwa_zestawu.upper() else nazwa_zestawu
+	for segment in reversed(_SEGMENT_KAMPANII.findall(nazwa_kampanii)):
+		segment = segment.strip()
+		if _MIESIAC_KAMPANII.match(segment):
+			return "%s, %s" % (region, segment)
+		data = _DATA_KAMPANII.match(segment)
+		if data:
+			return "%s, %02d.%02d" % (region, int(data.group(1)), int(data.group(2)))
+	return region
+
+
+def data_zgloszenia_meta(czas_utworzenia: Any) -> str:
+	"""`created_time` z Graph API (`2026-11-30T23:38:42+0000`) -> data w Warszawie (ISO)."""
+	try:
+		moment = datetime.strptime(_tekst(czas_utworzenia), "%Y-%m-%dT%H:%M:%S%z")
+	except ValueError:
+		return ""
+	try:
+		return moment.astimezone(ZoneInfo("Europe/Warsaw")).date().isoformat()
+	except Exception:
+		# shortcut: brak bazy stref w kontenerze daje date UTC, dobowe przesuniecie tylko o polnocy
+		return moment.astimezone(timezone.utc).date().isoformat()
+
+
+def ladunek_z_leada_meta(lead: Mapping[str, Any]) -> dict[str, Any]:
+	"""Lead z Graph API -> ladunek w ksztalcie Make dla `zbuduj_leada_z_webhooka`.
+
+	Pytania rozpoznawane po fragmentach klucza (`_POLA_FORMULARZA_META`), wiec nowy formularz
+	z innymi kluczami nie wymaga zmiany kodu. Pytanie nierozpoznane albo powtorzone idzie do
+	`odpowiedzi` (linia w Uwagach), nic nie ginie. Nie mutuje argumentu."""
+	ladunek: dict[str, Any] = {
+		"facebook_lead_id": _tekst(lead.get("id")),
+		"facebook_form_id": _tekst(lead.get("form_id")),
+		"kampania": etykieta_kampanii_meta(lead.get("adset_name"), lead.get("campaign_name")),
+		"data_zgloszenia": data_zgloszenia_meta(lead.get("created_time")),
+	}
+	reszta: list[dict[str, Any]] = []
+	for pole in lead.get("field_data") or []:
+		if not isinstance(pole, Mapping):
+			continue
+		nazwa = _tekst(pole.get("name"))
+		cel = _pole_ladunku_meta(nazwa)
+		if cel and cel not in ladunek:
+			ladunek[cel] = _tekst(pole.get("values"))
+		else:
+			reszta.append({"name": nazwa, "values": pole.get("values")})
+	if reszta:
+		ladunek["odpowiedzi"] = reszta
+	return ladunek
+
+
+def id_leadow_z_powiadomienia(tresc: Any, strona: str) -> list[str]:
+	"""ID leadow z powiadomienia Meta `leadgen` dla strony `strona`, bez powtorek.
+
+	Ksztalt: `{"object": "page", "entry": [{"id": <strona>, "changes": [{"field": "leadgen",
+	"value": {"leadgen_id": ..., "page_id": ...}}]}]}`. Inna strona, inne pole, ID nie bedace
+	liczba sa pomijane (ID trafia do sciezki URL Graph API). Najwyzej
+	`MAKS_LEADOW_W_POWIADOMIENIU` ID."""
+	wynik: list[str] = []
+	if not isinstance(tresc, Mapping) or tresc.get("object") != "page":
+		return wynik
+	for wpis in tresc.get("entry") or []:
+		if not isinstance(wpis, Mapping):
+			continue
+		for zmiana in wpis.get("changes") or []:
+			if not isinstance(zmiana, Mapping) or zmiana.get("field") != "leadgen":
+				continue
+			wartosc = zmiana.get("value")
+			if not isinstance(wartosc, Mapping):
+				continue
+			if _tekst(wartosc.get("page_id") or wpis.get("id")) != strona:
+				continue
+			id_leada = _tekst(wartosc.get("leadgen_id"))
+			if _WZOR_ID_LEADA.match(id_leada) and id_leada not in wynik:
+				wynik.append(id_leada)
+	return wynik[:MAKS_LEADOW_W_POWIADOMIENIU]
+
+
+def odpowiedz_weryfikacji(tryb: Any, token: Any, wyzwanie: Any, oczekiwany_token: Any) -> str | None:
+	"""Weryfikacja adresu przez Meta (`GET ?hub.mode=subscribe&hub.verify_token=..&hub.challenge=..`).
+
+	Zwraca `hub.challenge`, gdy tryb to `subscribe` i token zgadza sie z ustawionym; inaczej
+	`None`. Brak ustawionego tokenu zawsze daje `None`."""
+	oczekiwany = _tekst(oczekiwany_token)
+	if not oczekiwany or _tekst(tryb) != "subscribe":
+		return None
+	if not hmac.compare_digest(_tekst(token).encode(), oczekiwany.encode()):
+		return None
+	return _tekst(wyzwanie) or None
