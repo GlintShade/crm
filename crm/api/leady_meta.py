@@ -37,6 +37,7 @@ do Error Log. Rdzeń mapowania jest w `crm/volteo_leady_webhook.py` (bez `frappe
 """
 
 import json
+import time
 
 import frappe
 import requests
@@ -50,6 +51,7 @@ GRAPH_API = "https://graph.facebook.com/v21.0"
 STRONA_PROENERGY = "142124764686066"
 POLA_LEADA = "id,created_time,form_id,ad_id,adset_name,campaign_name,is_organic,field_data"
 TYTUL_BLEDU = "Leady Meta"
+PROBY_PRZY_ZAKLESZCZENIU = 3
 USTAWIENIA = "Volteo Leady Meta Ustawienia"
 
 
@@ -129,7 +131,18 @@ def pobierz_i_przyjmij(leadgen_id: str) -> dict | None:
 		return None
 	try:
 		reguly, pola = _ustawienia()
-		wynik = przyjmij_ladunek(ladunek_z_leada_meta(_pobierz_leada(leadgen_id, token), reguly, pola))
+		ladunek = ladunek_z_leada_meta(_pobierz_leada(leadgen_id, token), reguly, pola)
+		for proba in range(PROBY_PRZY_ZAKLESZCZENIU):
+			try:
+				wynik = przyjmij_ladunek(ladunek)
+				break
+			except frappe.QueryDeadlockError:
+				# dwa leady naraz walczą o licznik nazw (`tabSeries`); pełny rollback czyści też
+				# zaplanowane SMS-y (`after_commit`), więc powtórka nie wyśle ich drugi raz
+				frappe.db.rollback()
+				if proba == PROBY_PRZY_ZAKLESZCZENIU - 1:
+					raise
+				time.sleep(1 + proba)
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(title=TYTUL_BLEDU, message=f"Lead {leadgen_id}\n{frappe.get_traceback()}")
