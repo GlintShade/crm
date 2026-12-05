@@ -56,3 +56,69 @@ export function grupujDokumenty(dokumenty, kategorie) {
 
   return grupy
 }
+
+/**
+ * Klucz sekcji do zapamiętania stanu rozwinięcia (ops#438). Tablica JSON,
+ * więc kategoria (1 element) i folder w kategorii (2 elementy) nigdy się nie
+ * zderzają, niezależnie od znaków w nazwach.
+ *
+ * @param {string} kategoria - '' to grupa "Pozostałe".
+ * @param {string} [folder]
+ * @returns {string}
+ */
+export function kluczSekcji(kategoria, folder) {
+  return JSON.stringify(folder === undefined ? [kategoria] : [kategoria, folder])
+}
+
+/**
+ * Spłaszcza bibliotekę OZE do listy wierszy do wyrenderowania (ops#438):
+ * nagłówek kategorii, pod nim (gdy rozwinięta) dokumenty bez folderu, potem
+ * foldery w kolejności `foldery` (pusty folder pominięty), pod folderem (gdy
+ * rozwinięty) jego dokumenty. Dokument z folderem spoza `foldery` liczy się
+ * jak bez folderu. Kolejność dokumentów w grupie zostaje ta z serwera.
+ *
+ * Nagłówek ma `liczba` (wszystkie dokumenty w środku) i `nowosc` (true tylko
+ * gdy sekcja jest zwinięta i w środku jest dokument z `nowosc`, żeby niebieska
+ * plakietka nie znikała bez śladu).
+ *
+ * Nie mutuje wejścia.
+ *
+ * @param {Array<object>} dokumenty - wiersze z serwera (pola `kategoria`, `folder`, `nowosc`).
+ * @param {Array<string>} kategorie - `kategorie_opcje` w kolejności wyświetlania.
+ * @param {Array<string>} foldery - `foldery_opcje` w kolejności wyświetlania.
+ * @param {Set<string>} rozwiniete - klucze `kluczSekcji` rozwiniętych sekcji.
+ * @returns {Array<object>} wiersze `{ typ: 'kategoria'|'folder', klucz, nazwa, liczba, nowosc, rozwinieta }`
+ *   albo `{ typ: 'dokument', klucz, doc, wFolderze }`.
+ */
+export function wierszeBiblioteki(dokumenty, kategorie, foldery, rozwiniete) {
+  const listaFolderow = foldery || []
+  const naglowek = (typ, klucz, nazwa, docs) => {
+    const rozwinieta = rozwiniete.has(klucz)
+    return {
+      typ,
+      klucz,
+      nazwa,
+      liczba: docs.length,
+      nowosc: !rozwinieta && docs.some((d) => d.nowosc),
+      rozwinieta,
+    }
+  }
+  const wiersz = (doc, wFolderze) => ({ typ: 'dokument', klucz: doc.name, doc, wFolderze })
+
+  return grupujDokumenty(dokumenty, kategorie).flatMap(({ kategoria, dokumenty: docs }) => {
+    const naglowekKategorii = naglowek('kategoria', kluczSekcji(kategoria), kategoria, docs)
+    if (!naglowekKategorii.rozwinieta) return [naglowekKategorii]
+
+    const bezFolderu = docs.filter((d) => !listaFolderow.includes(d.folder || ''))
+    const wFolderach = listaFolderow.flatMap((folder) => {
+      const wFolderze = docs.filter((d) => d.folder === folder)
+      if (!wFolderze.length) return []
+      const naglowekFolderu = naglowek('folder', kluczSekcji(kategoria, folder), folder, wFolderze)
+      return [
+        naglowekFolderu,
+        ...(naglowekFolderu.rozwinieta ? wFolderze.map((d) => wiersz(d, true)) : []),
+      ]
+    })
+    return [naglowekKategorii, ...bezFolderu.map((d) => wiersz(d, false)), ...wFolderach]
+  })
+}

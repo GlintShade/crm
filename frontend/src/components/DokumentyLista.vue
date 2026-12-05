@@ -3,7 +3,8 @@
   komponent obsługuje oba tryby (VOLTEO: kilka spójnych plików zamiast wielu
   drobnych, patrz CLAUDE.md).
 
-  OZE: płaska lista uniwersalnych dokumentów.
+  OZE: lista uniwersalnych dokumentów w zwijanych kategoriach, z opcjonalnymi
+  zwijanymi folderami w kategorii (ops#438); domyślnie wszystko zwinięte.
   Czyste Powietrze: rep wybiera swoje województwa (zapisywane po stronie
   serwera), wybrane renderują się jako kafelki-foldery; kliknięcie kafelka
   otwiera listę plików tego województwa.
@@ -135,32 +136,63 @@
           <div v-if="!visibleDocs.length" class="py-10 text-center text-sm text-ink-gray-5">
             {{ __('Brak dokumentów.') }}
           </div>
-          <div v-else class="flex flex-col gap-4">
-            <div v-for="grupa in grupyDokumentow" :key="grupa.kategoria || '__pozostale'" class="flex flex-col gap-2">
-              <div v-if="linia === 'OZE'" class="mt-2 text-base-semibold text-ink-gray-7">
-                {{ grupa.kategoria || __('Pozostałe') }}
-              </div>
+          <div v-else class="flex flex-col gap-2">
+            <!-- OZE (ops#438): zwijane kategorie i foldery, spłaszczone w
+                 wierszeBiblioteki; CP: same wiersze dokumentów, bez nagłówków. -->
+            <template v-for="wiersz in wierszeListy" :key="`${wiersz.typ}:${wiersz.klucz}`">
+              <button
+                v-if="wiersz.typ !== 'dokument'"
+                type="button"
+                class="flex w-full items-center gap-2 rounded py-1 text-left transition-colors hover:bg-surface-gray-1"
+                :class="wiersz.typ === 'kategoria' ? 'mt-2 px-1' : 'pl-5 pr-1'"
+                :aria-expanded="wiersz.rozwinieta"
+                @click="przelaczSekcje(wiersz.klucz)"
+              >
+                <FeatherIcon
+                  :name="wiersz.rozwinieta ? 'chevron-down' : 'chevron-right'"
+                  class="h-4 w-4 shrink-0 text-ink-gray-5"
+                />
+                <FeatherIcon
+                  v-if="wiersz.typ === 'folder'"
+                  name="folder"
+                  class="h-4 w-4 shrink-0 text-ink-gray-6"
+                />
+                <span
+                  class="truncate"
+                  :class="wiersz.typ === 'kategoria' ? 'text-base-semibold text-ink-gray-7' : 'text-sm-medium text-ink-gray-7'"
+                >
+                  {{ wiersz.nazwa || __('Pozostałe') }}
+                </span>
+                <span class="text-sm text-ink-gray-5">({{ wiersz.liczba }})</span>
+                <span
+                  v-if="wiersz.nowosc"
+                  class="h-2 w-2 shrink-0 rounded-full bg-surface-blue-6"
+                  :title="__('Nowe dokumenty')"
+                />
+              </button>
               <div
-                v-for="doc in grupa.dokumenty"
-                :key="doc.name"
+                v-else
                 class="flex items-center gap-3 rounded-lg border border-outline-gray-2 p-3 transition-colors"
-                :class="doc.plik ? 'cursor-pointer hover:bg-surface-gray-1' : 'cursor-not-allowed opacity-70'"
-                @click="doc.plik && openDocument(doc)"
+                :class="[
+                  wiersz.doc.plik ? 'cursor-pointer hover:bg-surface-gray-1' : 'cursor-not-allowed opacity-70',
+                  { 'ml-6': wiersz.wFolderze },
+                ]"
+                @click="wiersz.doc.plik && openDocument(wiersz.doc)"
               >
                 <FeatherIcon name="file-text" class="h-5 w-5 shrink-0 text-ink-gray-6" />
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <div class="truncate text-sm-medium text-ink-gray-8">{{ doc.tytul }}</div>
+                  <div class="truncate text-sm-medium text-ink-gray-8">{{ wiersz.doc.tytul }}</div>
                   <div class="flex items-center gap-2">
                     <Badge
-                      v-if="doc.zaktualizowano"
-                      :theme="doc.nowosc ? 'blue' : 'gray'"
+                      v-if="wiersz.doc.zaktualizowano"
+                      :theme="wiersz.doc.nowosc ? 'blue' : 'gray'"
                       variant="subtle"
                       size="sm"
-                      :label="ostatniaAktualizacjaLabel(doc.zaktualizowano)"
+                      :label="ostatniaAktualizacjaLabel(wiersz.doc.zaktualizowano)"
                     />
                     <span v-else class="text-p-sm text-ink-gray-4">-</span>
                     <Badge
-                      v-if="!doc.plik"
+                      v-if="!wiersz.doc.plik"
                       theme="gray"
                       variant="subtle"
                       size="sm"
@@ -170,23 +202,23 @@
                 </div>
                 <div class="flex shrink-0 items-center gap-1" @click.stop>
                   <Button
-                    v-if="doc.plik"
+                    v-if="wiersz.doc.plik"
                     variant="ghost"
                     :label="__('Pobierz')"
                     icon-left="download"
-                    @click="downloadDocument(doc)"
+                    @click="downloadDocument(wiersz.doc)"
                   />
                   <template v-if="stan.czyAdmin">
                     <FileUploader
                       :upload-args="{ private: true }"
                       :file-types="['.pdf']"
-                      @success="(file) => onReplaceUploaded(doc, file)"
+                      @success="(file) => onReplaceUploaded(wiersz.doc, file)"
                     >
                       <template #default="{ openFileSelector, uploading }">
                         <Button
                           variant="ghost"
                           :label="__('Zamień')"
-                          :loading="uploading || (replaceDocument.loading && replacingName === doc.name)"
+                          :loading="uploading || (replaceDocument.loading && replacingName === wiersz.doc.name)"
                           @click="openFileSelector"
                         />
                       </template>
@@ -195,12 +227,12 @@
                       variant="ghost"
                       theme="red"
                       :label="__('Usuń')"
-                      @click="openDeleteDialog(doc)"
+                      @click="openDeleteDialog(wiersz.doc)"
                     />
                   </template>
                 </div>
               </div>
-            </div>
+            </template>
           </div>
         </template>
       </template>
@@ -222,6 +254,14 @@
             type="select"
             :label="__('Kategoria')"
             :options="kategoriaOpcje"
+            :disabled="addDocument.loading"
+          />
+          <FormControl
+            v-if="linia === 'OZE' && stan.folderyOpcje.length"
+            v-model="addForm.folder"
+            type="select"
+            :label="__('Folder (opcjonalnie)')"
+            :options="folderOpcje"
             :disabled="addDocument.loading"
           />
           <FileUploader
@@ -287,7 +327,7 @@
 
 <script setup>
 import CheckIcon from '@/components/Icons/CheckIcon.vue'
-import { grupujDokumenty } from '@/utils/dokumentyKategorie'
+import { wierszeBiblioteki } from '@/utils/dokumentyKategorie'
 import { onClickOutside } from '@vueuse/core'
 import {
   Badge,
@@ -319,6 +359,7 @@ const stan = reactive({
   wojewodztwaOpcje: [],
   czyAdmin: false,
   kategorieOpcje: [],
+  folderyOpcje: [],
 })
 const listError = ref('')
 
@@ -333,6 +374,7 @@ const listResource = createResource({
     stan.wojewodztwaOpcje = data.wojewodztwa_opcje || []
     stan.czyAdmin = Boolean(data.czy_admin)
     stan.kategorieOpcje = data.kategorie_opcje || []
+    stan.folderyOpcje = data.foldery_opcje || []
     listError.value = ''
   },
   onError: (err) => {
@@ -438,14 +480,43 @@ const visibleDocs = computed(() => {
 
 const visibleDocsWithFile = computed(() => visibleDocs.value.filter((d) => d.plik))
 
-// Grupowanie po kategorii tylko dla OZE (CP nie ma kategorii -- jedna grupa
-// bez nagłówka renderuje się identycznie jak płaska lista sprzed tej
-// zmiany). `grupujDokumenty` jest czystą funkcją z utils/dokumentyKategorie.js.
-const grupyDokumentow = computed(() => {
-  if (props.linia === 'OZE') {
-    return grupujDokumenty(visibleDocs.value, stan.kategorieOpcje)
+// Stan rozwinięcia sekcji OZE (ops#438). Zapamiętujemy zbiór ROZWINIĘTYCH,
+// więc nowa kategoria albo folder startuje zwinięta. Każdy dostęp do
+// localStorage w try/catch: bez pamięci przeglądarki strona działa dalej,
+// tylko bez zapamiętania.
+const kluczPamieci = `volteo-dokumenty-rozwiniete:${props.linia}`
+
+function wczytajRozwiniete() {
+  try {
+    const wartosc = JSON.parse(localStorage.getItem(kluczPamieci) || '[]')
+    return Array.isArray(wartosc) ? wartosc.filter((k) => typeof k === 'string') : []
+  } catch (e) {
+    return []
   }
-  return [{ kategoria: '', dokumenty: visibleDocs.value }]
+}
+
+const rozwiniete = ref(new Set(wczytajRozwiniete()))
+
+function przelaczSekcje(klucz) {
+  const nowe = new Set(rozwiniete.value)
+  if (nowe.has(klucz)) nowe.delete(klucz)
+  else nowe.add(klucz)
+  rozwiniete.value = nowe
+  try {
+    localStorage.setItem(kluczPamieci, JSON.stringify([...nowe]))
+  } catch (e) {
+    // Brak pamięci przeglądarki (tryb prywatny, limit): stan żyje do przeładowania.
+  }
+}
+
+// OZE: nagłówki kategorii i folderów + dokumenty rozwiniętych sekcji
+// (`wierszeBiblioteki`, czysta funkcja z utils/dokumentyKategorie.js).
+// CP nie ma kategorii: same dokumenty, jak płaska lista sprzed tej zmiany.
+const wierszeListy = computed(() => {
+  if (props.linia === 'OZE') {
+    return wierszeBiblioteki(visibleDocs.value, stan.kategorieOpcje, stan.folderyOpcje, rozwiniete.value)
+  }
+  return visibleDocs.value.map((doc) => ({ typ: 'dokument', klucz: doc.name, doc, wFolderze: false }))
 })
 
 const currentWojewodztwo = computed(() =>
@@ -495,7 +566,7 @@ function handleDownloadZip() {
 // --- Admin: Dodaj dokument -----------------------------------------------
 
 const showAddDialog = ref(false)
-const addForm = reactive({ tytul: '', plik_url: '', kategoria: '' })
+const addForm = reactive({ tytul: '', plik_url: '', kategoria: '', folder: '' })
 const addError = ref('')
 
 // Pierwsza opcja to zawsze "Bez kategorii" (wartość '') -- kategoria nie
@@ -505,10 +576,16 @@ const kategoriaOpcje = computed(() => [
   ...stan.kategorieOpcje.map((kategoria) => ({ label: kategoria, value: kategoria })),
 ])
 
+const folderOpcje = computed(() => [
+  { label: __('Bez folderu'), value: '' },
+  ...stan.folderyOpcje.map((folder) => ({ label: folder, value: folder })),
+])
+
 function openAddDialog() {
   addForm.tytul = ''
   addForm.plik_url = ''
   addForm.kategoria = ''
+  addForm.folder = ''
   addError.value = ''
   showAddDialog.value = true
 }
@@ -518,6 +595,7 @@ function closeAddDialog() {
   addForm.tytul = ''
   addForm.plik_url = ''
   addForm.kategoria = ''
+  addForm.folder = ''
   addError.value = ''
 }
 
@@ -549,6 +627,7 @@ function submitAddDocument() {
     plik_url: addForm.plik_url,
     wojewodztwo: currentWojewodztwo.value,
     kategoria: props.linia === 'OZE' ? addForm.kategoria : '',
+    folder: props.linia === 'OZE' ? addForm.folder : '',
   })
 }
 

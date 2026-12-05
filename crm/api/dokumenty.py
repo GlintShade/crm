@@ -155,16 +155,26 @@ def _wczytaj_lub_utworz_ustawienia(uzytkownik: str) -> "frappe.model.document.Do
 	return doc
 
 
-def _kategorie_opcje() -> list[str]:
-	"""Zwraca listę opcji kategorii dokumentów OZE wprost z meta pola `kategoria`
-	na `Volteo Dokument` -- meta jest jedynym źródłem prawdy (nie stała w
-	forku): dodanie nowej kategorii to re-run skryptu ops (`ops/crm-dokumenty.py`),
-	bez zmiany kodu i bez obrazu. Brak pola (dev-site sprzed skryptu ops, albo
-	produkcja przed Fazą 1 tego issue) daje pustą listę, nigdy błąd."""
-	pole = frappe.get_meta(DOCTYPE).get_field("kategoria")
+def _opcje_pola(fieldname: str) -> list[str]:
+	"""Zwraca listę opcji pola Select (`kategoria`, `folder`) dokumentów OZE wprost
+	z meta `Volteo Dokument` -- meta jest jedynym źródłem prawdy (nie stała w
+	forku): dodanie nowej kategorii albo folderu to re-run skryptu ops
+	(`ops/crm-dokumenty.py`), bez zmiany kodu i bez obrazu. Brak pola (dev-site
+	sprzed skryptu ops, albo produkcja przed jego re-runem) daje pustą listę,
+	nigdy błąd."""
+	pole = frappe.get_meta(DOCTYPE).get_field(fieldname)
 	if pole is None:
 		return []
 	return [opcja for opcja in (pole.options or "").split("\n") if opcja.strip()]
+
+
+def _pola_listy(podstawowe: list[str]) -> list[str]:
+	"""`folder` (ops#438) czytany tylko, gdy pole już istnieje w meta: obraz może
+	trafić na stronę przed re-runem skryptu ops, a `get_all` z nieistniejącą
+	kolumną wywaliłby cały endpoint."""
+	if frappe.get_meta(DOCTYPE).has_field("folder"):
+		return [*podstawowe, "folder"]
+	return podstawowe
 
 
 def _czy_nowy(zaktualizowano: Any, granica: Any, seen_iso: str | None) -> bool:
@@ -212,6 +222,7 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 			"wojewodztwa_opcje": list(WOJEWODZTWA),
 			"czy_admin": _czy_admin(role_uzytkownika),
 			"kategorie_opcje": [],
+			"foldery_opcje": [],
 		}
 
 	ustawienia = _wczytaj_ustawienia(frappe.session.user)
@@ -220,7 +231,7 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 	wiersze = frappe.get_all(
 		DOCTYPE,
 		filters={"linia": linia},
-		fields=["name", "tytul", "wojewodztwo", "plik", "kolejnosc", "zaktualizowano", "kategoria"],
+		fields=_pola_listy(["name", "tytul", "wojewodztwo", "plik", "kolejnosc", "zaktualizowano", "kategoria"]),
 		order_by="kolejnosc asc, tytul asc",
 	)
 
@@ -238,6 +249,7 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 				"kolejnosc": wiersz.get("kolejnosc") or 0,
 				"zaktualizowano": zaktualizowano,
 				"kategoria": wiersz.get("kategoria") or "",
+				"folder": wiersz.get("folder") or "",
 				"nowosc": _czy_nowy(zaktualizowano, granica, odczyty.get(f"dokument:{wiersz['name']}")),
 			}
 		)
@@ -265,7 +277,8 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 		"wojewodztwa_uzytkownika": ustawienia["wojewodztwa"],
 		"wojewodztwa_opcje": list(WOJEWODZTWA),
 		"czy_admin": _czy_admin(role_uzytkownika),
-		"kategorie_opcje": _kategorie_opcje() if linia == "OZE" else [],
+		"kategorie_opcje": _opcje_pola("kategoria") if linia == "OZE" else [],
+		"foldery_opcje": _opcje_pola("folder") if linia == "OZE" else [],
 	}
 
 
@@ -375,7 +388,7 @@ def pobierz_zip(linia: str, wojewodztwo: str = "") -> None:
 	wiersze = frappe.get_all(
 		DOCTYPE,
 		filters=filtry,
-		fields=["name", "tytul", "plik", "kategoria"],
+		fields=_pola_listy(["name", "tytul", "plik", "kategoria"]),
 		order_by="kolejnosc asc, tytul asc",
 	)
 
@@ -412,8 +425,14 @@ def pobierz_zip(linia: str, wojewodztwo: str = "") -> None:
 			# inaczej ten sam tytuł w dwóch różnych kategoriach dostałby
 			# niepotrzebny przyrostek " (2)", mimo że w ZIP-ie trafia do
 			# osobnych folderów i żadna kolizja nie zachodzi.
-			kategoria = (wiersz.get("kategoria") or "").strip() if linia == "OZE" else ""
-			tytul_w_archiwum = f"{kategoria}/{wiersz.get('tytul')}" if kategoria else wiersz.get("tytul")
+			# ops#438: opcjonalny folder w kategorii daje kolejny poziom
+			# (`kategoria/folder/tytul`); pusta część ścieżki jest pomijana.
+			if linia == "OZE":
+				czesci = [(wiersz.get(pole) or "").strip() for pole in ("kategoria", "folder")]
+				prefiks = "/".join(czesc for czesc in czesci if czesc)
+			else:
+				prefiks = ""
+			tytul_w_archiwum = f"{prefiks}/{wiersz.get('tytul')}" if prefiks else wiersz.get("tytul")
 			nazwa_wpisu = _bezpieczna_nazwa_wpisu(tytul_w_archiwum, plik_doc.file_name, nazwy_w_archiwum)
 			archiwum.writestr(nazwa_wpisu, tresc)
 			dodano += 1
@@ -440,6 +459,7 @@ def _wiersz_dokumentu(doc: "frappe.model.document.Document") -> dict[str, Any]:
 		# .get, nie doc.kategoria -- na dev-site sprzed skryptu ops pole może
 		# jeszcze nie istnieć w meta, a wtedy zwykły atrybut wywaliłby się.
 		"kategoria": doc.get("kategoria") or "",
+		"folder": doc.get("folder") or "",
 	}
 
 
@@ -539,6 +559,7 @@ def dodaj_dokument(
 	wojewodztwo: str = "",
 	kolejnosc: int = 0,
 	kategoria: str = "",
+	folder: str = "",
 ) -> dict[str, Any]:
 	"""Dodaje nowy dokument do biblioteki i podpina pod niego już przesłany
 	prywatny plik. Admin-only."""
@@ -558,11 +579,15 @@ def dodaj_dokument(
 		wojewodztwo = ""
 
 	kategoria = (kategoria or "").strip()
+	folder = (folder or "").strip()
 	if linia == "OZE":
-		if kategoria and kategoria not in _kategorie_opcje():
+		if kategoria and kategoria not in _opcje_pola("kategoria"):
 			frappe.throw(_("Nieznana kategoria dokumentu."))
+		if folder and folder not in _opcje_pola("folder"):
+			frappe.throw(_("Nieznany folder dokumentu."))
 	else:
 		kategoria = ""
+		folder = ""
 
 	plik_url = _wymagaj_prywatnego_pliku(plik_url)
 
@@ -576,6 +601,7 @@ def dodaj_dokument(
 			"kolejnosc": cint(kolejnosc),
 			"zaktualizowano": now_datetime(),
 			"kategoria": kategoria,
+			"folder": folder,
 		}
 	)
 	doc.insert()
