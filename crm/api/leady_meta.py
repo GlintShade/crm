@@ -20,6 +20,12 @@ Meta sama wysyła powiadomienie o każdym nowym leadzie strony na adres:
 Lead idzie dalej tą samą ścieżką co webhook Make (`przyjmij_ladunek`): segment, etykieta regionu,
 scalanie po telefonie, przydział według reguł obszaru, SMS powitalny i dyżurny.
 
+Etykiety kampanii i mapowanie pytań formularza ustawia admin na stronie
+`/app/volteo-leady-meta-ustawienia` (Single `Volteo Leady Meta Ustawienia`, skrypt
+`ops/crm-leady-meta-ustawienia.py`), bez nowego obrazu. Zadanie czyta ją przy każdym leadzie.
+Brak doctype albo pusta tabela: etykieta to nazwa zestawu reklam, pola według
+`POLA_FORMULARZA_DOMYSLNE`.
+
 Konfiguracja w `site_config.json` (`bench --site <site> set-config`):
 - `meta_leady_token`: token użytkownika systemowego "CRM leady" tylko do odczytu
   (`leads_retrieval`, `pages_show_list`, `pages_read_engagement`, `ads_read`),
@@ -44,6 +50,7 @@ GRAPH_API = "https://graph.facebook.com/v21.0"
 STRONA_PROENERGY = "142124764686066"
 POLA_LEADA = "id,created_time,form_id,ad_id,adset_name,campaign_name,is_organic,field_data"
 TYTUL_BLEDU = "Leady Meta"
+USTAWIENIA = "Volteo Leady Meta Ustawienia"
 
 
 def _strona() -> str:
@@ -75,6 +82,23 @@ def webhook():
 	return {"status": "ok", "leady": len(id_leadow)}
 
 
+def _ustawienia() -> tuple[list[tuple], list[tuple]]:
+	"""(reguły etykiet, pola formularza) z ustawień w kolejności wierszy; błąd = puste i Error Log."""
+	if not frappe.db.exists("DocType", USTAWIENIA):
+		return [], []
+	try:
+		ustawienia = frappe.get_single(USTAWIENIA)
+		etykiety = sorted(ustawienia.get("etykiety") or [], key=lambda w: w.idx)
+		pola = sorted(ustawienia.get("pola") or [], key=lambda w: w.idx)
+		return (
+			[(w.zrodlo, w.zawiera, w.etykieta) for w in etykiety],
+			[(w.fragment_klucza, w.pole) for w in pola],
+		)
+	except Exception:
+		frappe.log_error(title=TYTUL_BLEDU, message=f"Ustawienia {USTAWIENIA}\n{frappe.get_traceback()}")
+		return [], []
+
+
 def _pobierz_leada(leadgen_id: str, token: str) -> dict:
 	"""Lead z Graph API; błąd Meta jako `RuntimeError` z komunikatem Meta, bez tokenu."""
 	odpowiedz = requests.get(
@@ -104,7 +128,8 @@ def pobierz_i_przyjmij(leadgen_id: str) -> dict | None:
 		frappe.log_error(title=TYTUL_BLEDU, message=f"Lead {leadgen_id}: brak meta_leady_token w site_config")
 		return None
 	try:
-		wynik = przyjmij_ladunek(ladunek_z_leada_meta(_pobierz_leada(leadgen_id, token)))
+		reguly, pola = _ustawienia()
+		wynik = przyjmij_ladunek(ladunek_z_leada_meta(_pobierz_leada(leadgen_id, token), reguly, pola))
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(title=TYTUL_BLEDU, message=f"Lead {leadgen_id}\n{frappe.get_traceback()}")

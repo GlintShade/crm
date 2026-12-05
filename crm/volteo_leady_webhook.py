@@ -20,7 +20,7 @@ rozpoznac, NIE gubi leada: surowa wartosc trafia jako linia do
 import hmac
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -667,84 +667,73 @@ def pola_do_scalenia(istniejacy: Mapping[str, Any], nowy: Mapping[str, Any]) -> 
 # (`GET /{leadgen_id}`) i zamienia go tutaj na ladunek w ksztalcie Make, wiec dalej idzie ta
 # sama sciezka co webhook Make (`zbuduj_leada_z_webhooka`, scalanie, przydzial, SMS).
 
-_MIESIAC_KAMPANII = re.compile(r"^(\d{1,2})\.(\d{4})$")
 _WZOR_ID_LEADA = re.compile(r"^\d{5,25}$")
 MAKS_LEADOW_W_POWIADOMIENIU: int = 50
 """Gorna granica ID z jednego powiadomienia (Meta wysyla zwykle jedno; hamulec na zalanie kolejki)."""
 
-_POLA_FORMULARZA_META: tuple[tuple[str, tuple[str, ...]], ...] = (
-	("telefon", ("telefon", "phone")),
-	("kod_pocztowy", ("kod", "post", "zip")),
-	("posiada_pv", ("fotowolt",)),
-	("system_rozliczen", ("rozlicz",)),
-	("imie_nazwisko", ("imie", "nazwisk", "full_name")),
-	("miasto", ("miasto", "miejscow", "city")),
+POLA_FORMULARZA_META: dict[str, str] = {
+	"Telefon": "telefon",
+	"Imię i nazwisko": "imie_nazwisko",
+	"Kod pocztowy": "kod_pocztowy",
+	"Posiada PV": "posiada_pv",
+	"System rozliczeń": "system_rozliczen",
+	"Miasto": "miasto",
+}
+"""Opcja pola `pole` w tabeli `Volteo Leady Meta Pole` -> klucz ladunku Make."""
+
+POLA_FORMULARZA_DOMYSLNE: tuple[tuple[str, str], ...] = (
+	("telefon", "Telefon"),
+	("phone", "Telefon"),
+	("kod", "Kod pocztowy"),
+	("post", "Kod pocztowy"),
+	("zip", "Kod pocztowy"),
+	("fotowolt", "Posiada PV"),
+	("rozlicz", "System rozliczeń"),
+	("imie", "Imię i nazwisko"),
+	("nazwisk", "Imię i nazwisko"),
+	("full_name", "Imię i nazwisko"),
+	("miasto", "Miasto"),
+	("miejscow", "Miasto"),
+	("city", "Miasto"),
 )
-"""Klucz ladunku Make i fragmenty klucza pytania Meta (male litery, bez polskich znakow).
-Pierwsze trafienie wygrywa, dlatego telefon i kod sa przed imieniem."""
+"""(fragment klucza pytania, pole), gdy ustawien brak albo tabela jest pusta. Rowne seedowi
+`ops/crm-leady-meta-ustawienia.py`, wiersz w wiersz. Telefon i kod przed imieniem, bo pierwsze
+trafienie wygrywa."""
 
 
-def _pole_ladunku_meta(klucz_pytania: str) -> str | None:
-	klucz = _bez_diakrytykow(klucz_pytania.lower())
-	for pole, fragmenty in _POLA_FORMULARZA_META:
-		if any(f in klucz for f in fragmenty):
-			return pole
-	return None
+def _do_porownania(wartosc: Any) -> str:
+	return _bez_diakrytykow(_tekst(wartosc).lower())
 
 
-def _wielka_litera_slow(tekst: str) -> str:
-	return tekst.title() if tekst == tekst.upper() else tekst
+def etykieta_z_regul(reguly: Iterable[Sequence[Any]], zestaw: Any, kampania: Any, id_formularza: Any) -> str:
+	"""Etykieta kampanii dla CC z regul `(zrodlo, zawiera, etykieta)` z ustawien Leady Meta.
+
+	`zrodlo` wybiera tekst: nazwe zestawu reklam, nazwe kampanii albo ID formularza. Pierwsza
+	regula, ktorej `zawiera` jest w tym tekscie (bez wzgledu na wielkosc liter i polskie znaki),
+	daje swoja `etykieta`. Pusty fragment nigdy nie pasuje. Brak trafienia: nazwa zestawu, a gdy
+	jej brak, nazwa kampanii (dalej skraca je `kampania_czytelna`)."""
+	teksty = {
+		"Zestaw reklam": _do_porownania(zestaw),
+		"Kampania": _do_porownania(kampania),
+		"ID formularza": _do_porownania(id_formularza),
+	}
+	for zrodlo, zawiera, etykieta in reguly:
+		szukane = _do_porownania(zawiera)
+		if szukane and _tekst(etykieta) and szukane in teksty.get(_tekst(zrodlo), ""):
+			return _tekst(etykieta)
+	return _tekst(zestaw) or _tekst(kampania)
 
 
-def _region_z_segmentow(nazwa: str) -> str:
-	"""Pierwszy segment `[...]` nazwy, ktory nie jest znacznikiem (`[S]`, `[PE]`, `KAMPANIA...`)
-	ani data: `[PE][LUBLIN DĘBLIN][MAG][12.2026]` -> `Lublin Dęblin`."""
-	for segment in _SEGMENT_KAMPANII.findall(nazwa):
-		segment = segment.strip()
-		wielkie = segment.upper()
-		if (
-			not segment
-			or wielkie in _SEGMENTY_KAMPANII_POMIJANE
-			or "KAMPANIA" in wielkie
-			or _DATA_KAMPANII.match(segment)
-			or _MIESIAC_KAMPANII.match(segment)
-		):
-			continue
-		return _wielka_litera_slow(segment)
-	return ""
-
-
-def _termin_z_segmentow(nazwa: str) -> str:
-	"""Ostatni segment daty: `12.2026` zostaje, `04.12.2026` -> `04.12`; brak -> pusty tekst."""
-	for segment in reversed(_SEGMENT_KAMPANII.findall(nazwa)):
-		segment = segment.strip()
-		if _MIESIAC_KAMPANII.match(segment):
-			return segment
-		data = _DATA_KAMPANII.match(segment)
-		if data:
-			return "%02d.%02d" % (int(data.group(1)), int(data.group(2)))
-	return ""
-
-
-def etykieta_kampanii_meta(zestaw: Any, kampania: Any) -> str:
-	"""Etykieta kampanii dla CC z nazw z Graph API: `<Region>, <termin>`.
-
-	Region z nazwy zestawu reklam: cala nazwa bez nawiasow (`WROCŁAW NYSA` -> `Wrocław Nysa`)
-	albo pierwszy segment regionu w nawiasach (`[PE][LUBLIN DĘBLIN][MAG][12.2026]` ->
-	`Lublin Dęblin`, styl Simpless `[S][ŁÓDŹ][CENÓWKA][26.11.2026]` -> `Łódź`). Termin z
-	ostatniego segmentu daty w nazwie kampanii, a gdy go brak, w nazwie zestawu
-	(`[PE][LEADY MAGAZYN][12.2026]` -> `12.2026`, `[...][24.11.2026]` -> `24.11`). Zestaw pusty
-	(lead organiczny) albo bez regionu: etykieta z nazwy kampanii przez `kampania_czytelna`."""
-	nazwa_zestawu = _tekst(zestaw)
-	nazwa_kampanii = _tekst(kampania)
-	if "[" in nazwa_zestawu:
-		region = _region_z_segmentow(nazwa_zestawu)
-	else:
-		region = _wielka_litera_slow(nazwa_zestawu)
-	if not region:
-		return kampania_czytelna(nazwa_kampanii)
-	termin = _termin_z_segmentow(nazwa_kampanii) or _termin_z_segmentow(nazwa_zestawu)
-	return "%s, %s" % (region, termin) if termin else region
+def _cele_pol(pola_formularza: Iterable[Sequence[Any]] | None) -> list[tuple[str, str]]:
+	"""(fragment po normalizacji, klucz ladunku); pole po etykiecie albo kluczu, nieznane odpada."""
+	klucze = set(POLA_FORMULARZA_META.values())
+	wynik = []
+	for fragment, pole in pola_formularza or POLA_FORMULARZA_DOMYSLNE:
+		cel = POLA_FORMULARZA_META.get(_tekst(pole)) or (_tekst(pole) if _tekst(pole) in klucze else None)
+		szukane = _do_porownania(fragment)
+		if cel and szukane:
+			wynik.append((szukane, cel))
+	return wynik
 
 
 def data_zgloszenia_meta(czas_utworzenia: Any) -> str:
@@ -760,16 +749,25 @@ def data_zgloszenia_meta(czas_utworzenia: Any) -> str:
 		return moment.astimezone(timezone.utc).date().isoformat()
 
 
-def ladunek_z_leada_meta(lead: Mapping[str, Any]) -> dict[str, Any]:
+def ladunek_z_leada_meta(
+	lead: Mapping[str, Any],
+	reguly_etykiet: Iterable[Sequence[Any]] = (),
+	pola_formularza: Iterable[Sequence[Any]] | None = None,
+) -> dict[str, Any]:
 	"""Lead z Graph API -> ladunek w ksztalcie Make dla `zbuduj_leada_z_webhooka`.
 
-	Pytania rozpoznawane po fragmentach klucza (`_POLA_FORMULARZA_META`), wiec nowy formularz
-	z innymi kluczami nie wymaga zmiany kodu. Pytanie nierozpoznane albo powtorzone idzie do
-	`odpowiedzi` (linia w Uwagach), nic nie ginie. Nie mutuje argumentu."""
+	Etykieta kampanii z `reguly_etykiet` (`etykieta_z_regul`). Pytania rozpoznawane po fragmentach
+	klucza z `pola_formularza` (`(fragment, pole)`, pole jako opcja ustawien albo klucz ladunku;
+	brak albo pusto = `POLA_FORMULARZA_DOMYSLNE`), wiec nowy formularz nie wymaga zmiany kodu.
+	Pytanie nierozpoznane albo powtorzone idzie do `odpowiedzi` (linia w Uwagach), nic nie ginie.
+	Nie mutuje argumentow."""
+	cele = _cele_pol(pola_formularza)
 	ladunek: dict[str, Any] = {
 		"facebook_lead_id": _tekst(lead.get("id")),
 		"facebook_form_id": _tekst(lead.get("form_id")),
-		"kampania": etykieta_kampanii_meta(lead.get("adset_name"), lead.get("campaign_name")),
+		"kampania": etykieta_z_regul(
+			reguly_etykiet, lead.get("adset_name"), lead.get("campaign_name"), lead.get("form_id")
+		),
 		"data_zgloszenia": data_zgloszenia_meta(lead.get("created_time")),
 	}
 	reszta: list[dict[str, Any]] = []
@@ -777,7 +775,8 @@ def ladunek_z_leada_meta(lead: Mapping[str, Any]) -> dict[str, Any]:
 		if not isinstance(pole, Mapping):
 			continue
 		nazwa = _tekst(pole.get("name"))
-		cel = _pole_ladunku_meta(nazwa)
+		klucz = _do_porownania(nazwa)
+		cel = next((c for fragment, c in cele if fragment in klucz), None)
 		if cel and cel not in ladunek:
 			ladunek[cel] = _tekst(pole.get("values"))
 		else:

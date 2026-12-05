@@ -12,11 +12,12 @@ from crm.volteo_leady_webhook import (
 	MAKS_LEADOW_W_POWIADOMIENIU,
 	ODPOWIEDZI_POSIADA_PV,
 	ODPOWIEDZI_SYSTEM_ROZLICZEN,
+	POLA_FORMULARZA_DOMYSLNE,
 	UWAGA_KOD_SPOZA_BAZY,
 	LadunekOdrzucony,
 	dane_z_kodu_pocztowego,
 	data_zgloszenia_meta,
-	etykieta_kampanii_meta,
+	etykieta_z_regul,
 	id_leadow_z_powiadomienia,
 	juz_scalone,
 	kampania_czytelna,
@@ -818,57 +819,64 @@ def lead_meta(**nadpisz):
 	return baza
 
 
-class TestEtykietaKampaniiMeta(unittest.TestCase):
-	def test_region_z_zestawu_i_miesiac_z_kampanii(self):
-		self.assertEqual(
-			etykieta_kampanii_meta("WROCŁAW NYSA", "[PE][LEADY MAGAZYN][12.2026]"), "Wrocław Nysa, 12.2026"
-		)
-		self.assertEqual(
-			etykieta_kampanii_meta("LUBLIN DĘBLIN", "[PE][LEADY MAGAZYN][12.2026]"), "Lublin Dęblin, 12.2026"
-		)
+REGULY_ETYKIET = (
+	("Zestaw reklam", "GORZÓW", "Gorzów, 12.2026"),
+	("Zestaw reklam", "WROCŁAW NYSA", "Wrocław Nysa, 12.2026"),
+	("Zestaw reklam", "TRÓJMIASTO", "Trójmiasto, 12.2026"),
+	("Zestaw reklam", "ŁÓDŹ", "Łódź, 12.2026"),
+	("Zestaw reklam", "LUBLIN DĘBLIN", "Lublin Dęblin, 12.2026"),
+)
+KAMPANIA_PE = "[PE][LEADY MAGAZYN][12.2026]"
 
-	def test_data_dzienna_w_kampanii(self):
-		self.assertEqual(
-			etykieta_kampanii_meta("ŁÓDŹ", "[PE][KAMPANIA LEADOWA][ŁÓDŹ][04.12.2026]"), "Łódź, 04.12"
-		)
 
-	def test_kampania_bez_terminu(self):
-		self.assertEqual(etykieta_kampanii_meta("GORZÓW", "Kampania bez nawiasów"), "Gorzów")
-
-	def test_zestaw_w_nawiasach_styl_pe(self):
+class TestEtykietaZRegul(unittest.TestCase):
+	def test_nazwy_z_produkcji(self):
 		# nazwy z produkcji 2026-12-05
 		self.assertEqual(
-			etykieta_kampanii_meta("[PE][LUBLIN DĘBLIN][MAG][12.2026]", "[PE][LEADY MAGAZYN][12.2026]"),
+			etykieta_z_regul(
+				REGULY_ETYKIET, "[PE][LUBLIN DĘBLIN][MAG][12.2026]", KAMPANIA_PE, "1177292064857576"
+			),
 			"Lublin Dęblin, 12.2026",
 		)
 		self.assertEqual(
-			etykieta_kampanii_meta("[PE][WROCŁAW NYSA][MAG][12.2026]", "[PE][LEADY MAGAZYN][12.2026]"),
+			etykieta_z_regul(REGULY_ETYKIET, "[PE][WROCŁAW NYSA][MAG][12.2026]", KAMPANIA_PE, "1"),
 			"Wrocław Nysa, 12.2026",
 		)
 
-	def test_zestaw_w_nawiasach_styl_simpless(self):
-		# jak etykieta webhooka Make dla tego samego leada (CRM-LEAD-2026-22320)
-		self.assertEqual(
-			etykieta_kampanii_meta(
-				"[S][ŁÓDŹ][CENÓWKA][26.11.2026] \u2013 kopia",
-				"[S][KAMPANIA LEADOWA][ŁÓDŹ][24.11.2026] \u2013 kopia",
-			),
-			"Łódź, 24.11",
+	def test_kazde_zrodlo(self):
+		reguly = (
+			("Kampania", "leady magazyn", "Z kampanii"),
+			("ID formularza", "1177292064857576", "Z formularza"),
 		)
+		self.assertEqual(etykieta_z_regul(reguly, "", KAMPANIA_PE, "9"), "Z kampanii")
+		self.assertEqual(etykieta_z_regul(reguly, "", "Inna", "1177292064857576"), "Z formularza")
+		self.assertEqual(etykieta_z_regul(reguly[1:], "", KAMPANIA_PE, "9"), KAMPANIA_PE)
+		# zrodlo nie przecieka: tekst kampanii w nazwie zestawu nie pasuje do reguly "Kampania"
+		self.assertEqual(etykieta_z_regul(reguly[:1], "LEADY MAGAZYN", "Inna", ""), "LEADY MAGAZYN")
 
-	def test_termin_z_zestawu_gdy_kampania_bez_daty(self):
-		self.assertEqual(etykieta_kampanii_meta("[PE][GORZÓW][MAG][12.2026]", "Kampania"), "Gorzów, 12.2026")
+	def test_wielkosc_liter_i_polskie_znaki(self):
+		reguly = (("Zestaw reklam", "lodz", "Łódź"),)
+		self.assertEqual(etykieta_z_regul(reguly, "[PE][ŁÓDŹ][MAG]", "", ""), "Łódź")
+		reguly = (("Zestaw reklam", "ŁÓDŹ", "Łódź"),)
+		self.assertEqual(etykieta_z_regul(reguly, "zestaw lodz", "", ""), "Łódź")
 
-	def test_zestaw_bez_regionu(self):
+	def test_pierwszy_wiersz_wygrywa(self):
+		reguly = (("Zestaw reklam", "WROCŁAW", "Pierwszy"), ("Zestaw reklam", "WROCŁAW NYSA", "Drugi"))
+		self.assertEqual(etykieta_z_regul(reguly, "WROCŁAW NYSA", "", ""), "Pierwszy")
+
+	def test_brak_dopasowania_zestaw_potem_kampania(self):
 		self.assertEqual(
-			etykieta_kampanii_meta("[PE][12.2026]", "[PE][KAMPANIA LEADOWA][ŁÓDŹ][04.12.2026]"), "Łódź, 04.12"
+			etykieta_z_regul(REGULY_ETYKIET, "[PE][POZNAŃ][MAG]", KAMPANIA_PE, ""), "[PE][POZNAŃ][MAG]"
 		)
+		self.assertEqual(etykieta_z_regul(REGULY_ETYKIET, None, KAMPANIA_PE, ""), KAMPANIA_PE)
+		self.assertEqual(etykieta_z_regul((), None, None, None), "")
 
-	def test_brak_zestawu(self):
-		self.assertEqual(
-			etykieta_kampanii_meta(None, "[PE][LEADY MAGAZYN][12.2026]"), "Leady Magazyn, 12.2026"
-		)
-		self.assertEqual(etykieta_kampanii_meta(None, None), "")
+	def test_pusty_fragment_nie_pasuje(self):
+		reguly = (("Zestaw reklam", "  ", "Pusty"), ("Kampania", "", "Pusty"))
+		self.assertEqual(etykieta_z_regul(reguly, "GORZÓW", KAMPANIA_PE, ""), "GORZÓW")
+
+	def test_nieznane_zrodlo_pomijane(self):
+		self.assertEqual(etykieta_z_regul((("Reklama", "GORZÓW", "X"),), "GORZÓW", "", ""), "GORZÓW")
 
 	def test_segment_pe_pomijany(self):
 		self.assertEqual(kampania_czytelna("[PE][TRÓJMIASTO][04.12.2026]"), "Trójmiasto, 04.12")
@@ -876,7 +884,7 @@ class TestEtykietaKampaniiMeta(unittest.TestCase):
 
 class TestLadunekZLeadaMeta(unittest.TestCase):
 	def test_mapowanie_formularza_pe(self):
-		wynik = ladunek_z_leada_meta(lead_meta())
+		wynik = ladunek_z_leada_meta(lead_meta(), REGULY_ETYKIET)
 		self.assertEqual(wynik["telefon"], "+48604932720")
 		self.assertEqual(wynik["imie_nazwisko"], "jan KOWALSKI")
 		self.assertEqual(wynik["kod_pocztowy"], "50-001")
@@ -893,7 +901,7 @@ class TestLadunekZLeadaMeta(unittest.TestCase):
 		self.assertEqual(data_zgloszenia_meta("zle"), "")
 
 	def test_pelna_sciezka_do_pol_leada(self):
-		dane = zbuduj_leada_z_webhooka(ladunek_z_leada_meta(lead_meta()), DZIS)
+		dane = zbuduj_leada_z_webhooka(ladunek_z_leada_meta(lead_meta(), REGULY_ETYKIET), DZIS)
 		self.assertEqual(dane["custom_posiadane_produkty"], "PV")
 		self.assertEqual(dane["custom_zasady_dotacji"], "Nowe zasady")
 		self.assertEqual(dane["custom_kampania_fb"], "Wrocław Nysa 12.2026")
@@ -924,8 +932,69 @@ class TestLadunekZLeadaMeta(unittest.TestCase):
 	def test_nie_mutuje(self):
 		lead = lead_meta()
 		kopia = copy.deepcopy(lead)
-		ladunek_z_leada_meta(lead)
+		reguly = [list(r) for r in REGULY_ETYKIET]
+		kopia_regul = copy.deepcopy(reguly)
+		ladunek_z_leada_meta(lead, reguly)
 		self.assertEqual(lead, kopia)
+		self.assertEqual(reguly, kopia_regul)
+
+	def test_bez_regul_etykieta_to_nazwa_zestawu(self):
+		self.assertEqual(ladunek_z_leada_meta(lead_meta())["kampania"], "WROCŁAW NYSA")
+
+	def test_wlasne_mapowanie_pol(self):
+		lead = lead_meta(
+			field_data=[
+				{"name": "twój_numer", "values": ["604932720"]},
+				{"name": "gdzie_mieszkasz?", "values": ["Nysa"]},
+				{"name": "numer_telefonu", "values": ["+48111222333"]},
+			]
+		)
+		wynik = ladunek_z_leada_meta(
+			lead, (), [("NUMER", "Telefon"), ("mieszkasz", "Miasto"), ("x", "Nieznane")]
+		)
+		self.assertEqual(wynik["telefon"], "604932720")
+		self.assertEqual(wynik["miasto"], "Nysa")
+		# drugie trafienie tego samego pola idzie do uwag
+		self.assertEqual(wynik["odpowiedzi"], [{"name": "numer_telefonu", "values": ["+48111222333"]}])
+
+	def test_wlasne_mapowanie_zastepuje_domyslne(self):
+		wynik = ladunek_z_leada_meta(lead_meta(), (), [("telefon", "Telefon")])
+		self.assertEqual(wynik["telefon"], "+48604932720")
+		self.assertNotIn("kod_pocztowy", wynik)
+		self.assertEqual(len(wynik["odpowiedzi"]), 4)
+
+	def test_polskie_znaki_we_fragmencie_i_klucz_ladunku(self):
+		lead = lead_meta(field_data=[{"name": "imię_i_nazwisko", "values": ["Jan"]}])
+		self.assertEqual(
+			ladunek_z_leada_meta(lead, (), [("IMIĘ", "Imię i nazwisko")])["imie_nazwisko"], "Jan"
+		)
+		self.assertEqual(ladunek_z_leada_meta(lead, (), [("imie", "imie_nazwisko")])["imie_nazwisko"], "Jan")
+
+	def test_puste_mapowanie_to_domyslne(self):
+		for pola in (None, (), []):
+			wynik = ladunek_z_leada_meta(lead_meta(), (), pola)
+			self.assertEqual(wynik["kod_pocztowy"], "50-001")
+			self.assertEqual(wynik["posiada_pv"], "tak,_bez_magazynu")
+			self.assertNotIn("odpowiedzi", wynik)
+
+	def test_domyslne_pola_jak_seed_skryptu_ops(self):
+		self.assertEqual(len(POLA_FORMULARZA_DOMYSLNE), 13)
+		self.assertEqual(POLA_FORMULARZA_DOMYSLNE[0], ("telefon", "Telefon"))
+		self.assertEqual(POLA_FORMULARZA_DOMYSLNE[-1], ("city", "Miasto"))
+
+	def test_magazyn_z_wiadomosci_produkcji(self):
+		lead = lead_meta(
+			adset_name="[PE][LUBLIN DĘBLIN][MAG][12.2026]",
+			field_data=[
+				{"name": "czy_masz_już_instalację_fotowoltaiczną?", "values": ["tak,_z_magazynem"]},
+				{"name": "na_jakim_rozliczeniu_jesteś?", "values": ["stare_zasady"]},
+				{"name": "numer_telefonu", "values": ["604932720"]},
+			],
+		)
+		dane = zbuduj_leada_z_webhooka(ladunek_z_leada_meta(lead, REGULY_ETYKIET), DZIS)
+		self.assertEqual(dane["custom_posiadane_produkty"], "PV+ME")
+		self.assertEqual(dane["custom_kampania_fb"], "Lublin Dęblin 12.2026")
+		self.assertEqual(uwagi(dane)[0], "Kampania: Lublin Dęblin, 12.2026")
 
 
 def powiadomienie(*id_leadow, strona="142124764686066", pole="leadgen"):
