@@ -185,7 +185,7 @@
                   :options="menuSekcji(wiersz)"
                   placement="right"
                 >
-                  <Button size="sm" variant="ghost" icon="more-horizontal" :aria-label="__('Działania')" />
+                  <Button size="sm" variant="ghost" icon="more-horizontal" :label="__('Działania')" />
                 </Dropdown>
               </div>
               <div
