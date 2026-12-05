@@ -61,6 +61,10 @@ DOKUMENTY_ROLE = {"Volteo D2D Sales", "Volteo Backend", "Volteo Core Admin", "Sy
 ADMIN_ROLE = ["Volteo Core Admin", "System Manager"]
 
 DOCTYPE = "Volteo Dokument"
+# Kategorie i foldery biblioteki OZE (ops#438): pusta `kategoria` = wiersz jest
+# kategorią, inaczej folder w kategorii o tej nazwie. `Volteo Dokument.kategoria`
+# i `.folder` trzymają NAZWY tych sekcji (pola Data).
+SEKCJA_DOCTYPE = "Volteo Dokument Sekcja"
 USTAWIENIA_DOCTYPE = "Volteo Dokument Ustawienia"
 
 LINIE = {"OZE", "Czyste Powietrze"}
@@ -155,17 +159,74 @@ def _wczytaj_lub_utworz_ustawienia(uzytkownik: str) -> "frappe.model.document.Do
 	return doc
 
 
-def _opcje_pola(fieldname: str) -> list[str]:
-	"""Zwraca listę opcji pola Select (`kategoria`, `folder`) dokumentów OZE wprost
-	z meta `Volteo Dokument` -- meta jest jedynym źródłem prawdy (nie stała w
-	forku): dodanie nowej kategorii albo folderu to re-run skryptu ops
-	(`ops/crm-dokumenty.py`), bez zmiany kodu i bez obrazu. Brak pola (dev-site
-	sprzed skryptu ops, albo produkcja przed jego re-runem) daje pustą listę,
-	nigdy błąd."""
-	pole = frappe.get_meta(DOCTYPE).get_field(fieldname)
-	if pole is None:
+def _sekcje_wiersze() -> list[dict[str, Any]]:
+	"""Wszystkie sekcje (kategorie i foldery) w kolejności wyświetlania. Brak
+	tabeli (strona przed skryptem ops) daje pustą listę, nigdy błąd."""
+	if not frappe.db.table_exists(SEKCJA_DOCTYPE):
 		return []
-	return [opcja for opcja in (pole.options or "").split("\n") if opcja.strip()]
+	return frappe.get_all(
+		SEKCJA_DOCTYPE,
+		fields=["name", "nazwa", "kategoria", "kolejnosc"],
+		order_by="kolejnosc asc, creation asc",
+	)
+
+
+def _rodzenstwo(wiersze: list[dict[str, Any]], kategoria: str) -> list[dict[str, Any]]:
+	"""Sekcje o tym samym rodzicu: kategorie (`kategoria` puste) albo foldery
+	jednej kategorii."""
+	return [w for w in wiersze if (w.get("kategoria") or "") == kategoria]
+
+
+def _drzewo_sekcji(wiersze: list[dict[str, Any]]) -> list[dict[str, Any]]:
+	"""Kategorie w kolejności, każda z listą swoich folderów w kolejności."""
+	return [
+		{
+			"name": kat["name"],
+			"nazwa": kat["nazwa"],
+			"foldery": [{"name": f["name"], "nazwa": f["nazwa"]} for f in _rodzenstwo(wiersze, kat["nazwa"])],
+		}
+		for kat in _rodzenstwo(wiersze, "")
+	]
+
+
+def _sprawdz_miejsce(kategoria: str, folder: str) -> None:
+	"""Kategoria i folder dokumentu OZE muszą istnieć w `Volteo Dokument Sekcja`;
+	folder tylko wewnątrz wybranej kategorii. Puste wartości są dozwolone."""
+	if folder and not kategoria:
+		frappe.throw(_("Folder wymaga wybrania kategorii."))
+	if not kategoria:
+		return
+	wiersze = _sekcje_wiersze()
+	if kategoria not in {w["nazwa"] for w in _rodzenstwo(wiersze, "")}:
+		frappe.throw(_("Nieznana kategoria dokumentu."))
+	if folder and folder not in {w["nazwa"] for w in _rodzenstwo(wiersze, kategoria)}:
+		frappe.throw(_("Nieznany folder dokumentu."))
+
+
+def _sprawdz_nazwe_sekcji(nazwa: str, rodzenstwo: list[dict[str, Any]]) -> str:
+	"""Nazwa sekcji: niepusta, bez `/` (ścieżki w ZIP-ie), do 140 znaków,
+	unikalna wśród rodzeństwa bez względu na wielkość liter."""
+	nazwa = (nazwa or "").strip()
+	if not nazwa:
+		frappe.throw(_("Podaj nazwę."))
+	if "/" in nazwa:
+		frappe.throw(_("Nazwa nie może zawierać znaku /."))
+	if len(nazwa) > 140:
+		frappe.throw(_("Nazwa może mieć najwyżej 140 znaków."))
+	if any((w.get("nazwa") or "").casefold() == nazwa.casefold() for w in rodzenstwo):
+		frappe.throw(_("Taka nazwa już istnieje w tym miejscu."))
+	return nazwa
+
+
+def _wczytaj_sekcje(sekcja: str) -> dict[str, Any]:
+	wiersz = (
+		frappe.db.get_value(SEKCJA_DOCTYPE, sekcja, ["name", "nazwa", "kategoria", "kolejnosc"], as_dict=True)
+		if frappe.db.table_exists(SEKCJA_DOCTYPE)
+		else None
+	)
+	if not wiersz:
+		frappe.throw(_("Nie znaleziono kategorii ani folderu."))
+	return wiersz
 
 
 def _pola_listy(podstawowe: list[str]) -> list[str]:
@@ -221,8 +282,7 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 			"wojewodztwa_uzytkownika": [],
 			"wojewodztwa_opcje": list(WOJEWODZTWA),
 			"czy_admin": _czy_admin(role_uzytkownika),
-			"kategorie_opcje": [],
-			"foldery_opcje": [],
+			"sekcje": [],
 		}
 
 	ustawienia = _wczytaj_ustawienia(frappe.session.user)
@@ -231,7 +291,9 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 	wiersze = frappe.get_all(
 		DOCTYPE,
 		filters={"linia": linia},
-		fields=_pola_listy(["name", "tytul", "wojewodztwo", "plik", "kolejnosc", "zaktualizowano", "kategoria"]),
+		fields=_pola_listy(
+			["name", "tytul", "wojewodztwo", "plik", "kolejnosc", "zaktualizowano", "kategoria"]
+		),
 		order_by="kolejnosc asc, tytul asc",
 	)
 
@@ -277,8 +339,7 @@ def dokumenty_lista(linia: str) -> dict[str, Any]:
 		"wojewodztwa_uzytkownika": ustawienia["wojewodztwa"],
 		"wojewodztwa_opcje": list(WOJEWODZTWA),
 		"czy_admin": _czy_admin(role_uzytkownika),
-		"kategorie_opcje": _opcje_pola("kategoria") if linia == "OZE" else [],
-		"foldery_opcje": _opcje_pola("folder") if linia == "OZE" else [],
+		"sekcje": _drzewo_sekcji(_sekcje_wiersze()) if linia == "OZE" else [],
 	}
 
 
@@ -581,10 +642,7 @@ def dodaj_dokument(
 	kategoria = (kategoria or "").strip()
 	folder = (folder or "").strip()
 	if linia == "OZE":
-		if kategoria and kategoria not in _opcje_pola("kategoria"):
-			frappe.throw(_("Nieznana kategoria dokumentu."))
-		if folder and folder not in _opcje_pola("folder"):
-			frappe.throw(_("Nieznany folder dokumentu."))
+		_sprawdz_miejsce(kategoria, folder)
 	else:
 		kategoria = ""
 		folder = ""
@@ -685,3 +743,137 @@ def usun_dokument(dokument: str) -> dict[str, str]:
 	frappe.delete_doc(DOCTYPE, dokument, ignore_permissions=True)
 
 	return {"usunieto": dokument}
+
+
+@frappe.whitelist(methods=["POST"])
+def edytuj_dokument(dokument: str, tytul: str, kategoria: str = "", folder: str = "") -> dict[str, Any]:
+	"""Zmienia tytuł oraz kategorię i folder dokumentu OZE (przeniesienie karty
+	do innego folderu). Nie rusza `zaktualizowano`: przeniesienie to nie nowa
+	wersja pliku. Admin-only."""
+	frappe.only_for(ADMIN_ROLE, True)
+
+	doc = frappe.get_doc(DOCTYPE, dokument)
+	if doc.linia != "OZE":
+		frappe.throw(_("Kategorie i foldery dotyczą tylko dokumentów OZE."))
+
+	tytul = (tytul or "").strip()
+	if not tytul:
+		frappe.throw(_("Tytuł dokumentu jest wymagany."))
+	kategoria = (kategoria or "").strip()
+	folder = (folder or "").strip()
+	_sprawdz_miejsce(kategoria, folder)
+
+	doc.tytul = tytul
+	doc.kategoria = kategoria
+	doc.folder = folder
+	doc.save()
+
+	return _wiersz_dokumentu(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def dodaj_sekcje(nazwa: str, kategoria: str = "") -> dict[str, Any]:
+	"""Dodaje kategorię (`kategoria` puste) albo folder w istniejącej kategorii,
+	na końcu rodzeństwa. Admin-only."""
+	frappe.only_for(ADMIN_ROLE, True)
+	if not frappe.db.table_exists(SEKCJA_DOCTYPE):
+		frappe.throw(_("Kategorie dokumentów nie są jeszcze skonfigurowane."))
+
+	wiersze = _sekcje_wiersze()
+	kategoria = (kategoria or "").strip()
+	if kategoria and kategoria not in {w["nazwa"] for w in _rodzenstwo(wiersze, "")}:
+		frappe.throw(_("Nieznana kategoria dokumentu."))
+	rodzenstwo = _rodzenstwo(wiersze, kategoria)
+	nazwa = _sprawdz_nazwe_sekcji(nazwa, rodzenstwo)
+
+	doc = frappe.get_doc(
+		{
+			"doctype": SEKCJA_DOCTYPE,
+			"nazwa": nazwa,
+			"kategoria": kategoria,
+			"kolejnosc": max((cint(w.get("kolejnosc")) for w in rodzenstwo), default=0) + 10,
+		}
+	)
+	doc.insert()
+	return {"name": doc.name, "nazwa": doc.nazwa, "kategoria": doc.kategoria or ""}
+
+
+@frappe.whitelist(methods=["POST"])
+def zmien_nazwe_sekcji(sekcja: str, nazwa: str) -> dict[str, Any]:
+	"""Zmienia nazwę kategorii albo folderu i przepisuje ją w dokumentach OZE
+	(oraz w folderach podrzędnych kategorii). Wszystko w transakcji żądania:
+	błąd w połowie cofa całość. Admin-only."""
+	frappe.only_for(ADMIN_ROLE, True)
+
+	sekcja_wiersz = _wczytaj_sekcje(sekcja)
+	rodzic = sekcja_wiersz.get("kategoria") or ""
+	wiersze = _sekcje_wiersze()
+	rodzenstwo = [w for w in _rodzenstwo(wiersze, rodzic) if w["name"] != sekcja_wiersz["name"]]
+	nowa = _sprawdz_nazwe_sekcji(nazwa, rodzenstwo)
+	stara = sekcja_wiersz["nazwa"]
+	if nowa == stara:
+		return {"name": sekcja_wiersz["name"], "nazwa": nowa}
+
+	frappe.db.set_value(SEKCJA_DOCTYPE, sekcja_wiersz["name"], "nazwa", nowa)
+
+	if not rodzic:
+		for nazwa_dok in frappe.get_all(DOCTYPE, filters={"linia": "OZE", "kategoria": stara}, pluck="name"):
+			frappe.db.set_value(DOCTYPE, nazwa_dok, "kategoria", nowa)
+		for folder in _rodzenstwo(wiersze, stara):
+			frappe.db.set_value(SEKCJA_DOCTYPE, folder["name"], "kategoria", nowa)
+	elif frappe.get_meta(DOCTYPE).has_field("folder"):
+		for nazwa_dok in frappe.get_all(
+			DOCTYPE, filters={"linia": "OZE", "kategoria": rodzic, "folder": stara}, pluck="name"
+		):
+			frappe.db.set_value(DOCTYPE, nazwa_dok, "folder", nowa)
+
+	return {"name": sekcja_wiersz["name"], "nazwa": nowa}
+
+
+@frappe.whitelist(methods=["POST"])
+def przesun_sekcje(sekcja: str, kierunek: str) -> dict[str, str]:
+	"""Zamienia miejscami sekcję z sąsiadem (`gora`/`dol`) wśród rodzeństwa i
+	numeruje rodzeństwo od nowa co 10, więc zdublowane `kolejnosc` same się
+	porządkują. Na brzegu listy nic nie zmienia. Admin-only."""
+	frappe.only_for(ADMIN_ROLE, True)
+	if kierunek not in {"gora", "dol"}:
+		frappe.throw(_("Nieznany kierunek."))
+
+	sekcja_wiersz = _wczytaj_sekcje(sekcja)
+	rodzenstwo = _rodzenstwo(_sekcje_wiersze(), sekcja_wiersz.get("kategoria") or "")
+	indeks = next(i for i, w in enumerate(rodzenstwo) if w["name"] == sekcja_wiersz["name"])
+	cel = indeks - 1 if kierunek == "gora" else indeks + 1
+	if not 0 <= cel < len(rodzenstwo):
+		return {"name": sekcja_wiersz["name"]}
+
+	kolejne = list(rodzenstwo)
+	kolejne[indeks], kolejne[cel] = kolejne[cel], kolejne[indeks]
+	for pozycja, wiersz in enumerate(kolejne, start=1):
+		if cint(wiersz.get("kolejnosc")) != pozycja * 10:
+			frappe.db.set_value(SEKCJA_DOCTYPE, wiersz["name"], "kolejnosc", pozycja * 10)
+
+	return {"name": sekcja_wiersz["name"]}
+
+
+@frappe.whitelist(methods=["POST"])
+def usun_sekcje(sekcja: str) -> dict[str, str]:
+	"""Usuwa pustą kategorię albo pusty folder. Odmawia, gdy w środku jest
+	dokument albo (dla kategorii) folder. Admin-only."""
+	frappe.only_for(ADMIN_ROLE, True)
+
+	sekcja_wiersz = _wczytaj_sekcje(sekcja)
+	rodzic = sekcja_wiersz.get("kategoria") or ""
+	nazwa = sekcja_wiersz["nazwa"]
+
+	if not rodzic:
+		if frappe.db.count(DOCTYPE, {"linia": "OZE", "kategoria": nazwa}):
+			frappe.throw(_("W kategorii są dokumenty. Najpierw je przenieś albo usuń."))
+		if _rodzenstwo(_sekcje_wiersze(), nazwa):
+			frappe.throw(_("W kategorii są foldery. Najpierw je usuń."))
+	elif frappe.get_meta(DOCTYPE).has_field("folder") and frappe.db.count(
+		DOCTYPE, {"linia": "OZE", "kategoria": rodzic, "folder": nazwa}
+	):
+		frappe.throw(_("W folderze są dokumenty. Najpierw je przenieś albo usuń."))
+
+	frappe.delete_doc(SEKCJA_DOCTYPE, sekcja_wiersz["name"], ignore_permissions=True)
+	return {"usunieto": sekcja_wiersz["name"]}

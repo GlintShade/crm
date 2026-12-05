@@ -124,6 +124,12 @@
                 @click="handleDownloadZip"
               />
               <Button
+                v-if="stan.czyAdmin && linia === 'OZE'"
+                :label="__('Nowa kategoria')"
+                icon-left="folder-plus"
+                @click="otworzDialogSekcji('kategoria')"
+              />
+              <Button
                 v-if="stan.czyAdmin"
                 :label="__('Dodaj dokument')"
                 variant="solid"
@@ -133,43 +139,55 @@
             </div>
           </div>
 
-          <div v-if="!visibleDocs.length" class="py-10 text-center text-sm text-ink-gray-5">
+          <div v-if="!wierszeListy.length" class="py-10 text-center text-sm text-ink-gray-5">
             {{ __('Brak dokumentów.') }}
           </div>
           <div v-else class="flex flex-col gap-2">
             <!-- OZE (ops#438): zwijane kategorie i foldery, spłaszczone w
                  wierszeBiblioteki; CP: same wiersze dokumentów, bez nagłówków. -->
             <template v-for="wiersz in wierszeListy" :key="`${wiersz.typ}:${wiersz.klucz}`">
-              <button
+              <div
                 v-if="wiersz.typ !== 'dokument'"
-                type="button"
-                class="flex w-full items-center gap-2 rounded py-1 text-left transition-colors hover:bg-surface-gray-1"
-                :class="wiersz.typ === 'kategoria' ? 'mt-2 px-1' : 'pl-5 pr-1'"
-                :aria-expanded="wiersz.rozwinieta"
-                @click="przelaczSekcje(wiersz.klucz)"
+                class="flex items-center gap-1"
+                :class="wiersz.typ === 'kategoria' ? 'mt-2' : 'pl-4'"
               >
-                <FeatherIcon
-                  :name="wiersz.rozwinieta ? 'chevron-down' : 'chevron-right'"
-                  class="h-4 w-4 shrink-0 text-ink-gray-5"
-                />
-                <FeatherIcon
-                  v-if="wiersz.typ === 'folder'"
-                  name="folder"
-                  class="h-4 w-4 shrink-0 text-ink-gray-6"
-                />
-                <span
-                  class="truncate"
-                  :class="wiersz.typ === 'kategoria' ? 'text-base-semibold text-ink-gray-7' : 'text-sm-medium text-ink-gray-7'"
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left transition-colors hover:bg-surface-gray-1"
+                  :aria-expanded="wiersz.rozwinieta"
+                  @click="przelaczSekcje(wiersz.klucz)"
                 >
-                  {{ wiersz.nazwa || __('Pozostałe') }}
-                </span>
-                <span class="text-sm text-ink-gray-5">({{ wiersz.liczba }})</span>
-                <span
-                  v-if="wiersz.nowosc"
-                  class="h-2 w-2 shrink-0 rounded-full bg-surface-blue-6"
-                  :title="__('Nowe dokumenty')"
-                />
-              </button>
+                  <FeatherIcon
+                    :name="wiersz.rozwinieta ? 'chevron-down' : 'chevron-right'"
+                    class="h-4 w-4 shrink-0 text-ink-gray-5"
+                  />
+                  <FeatherIcon
+                    v-if="wiersz.typ === 'folder'"
+                    name="folder"
+                    class="h-4 w-4 shrink-0 text-ink-gray-6"
+                  />
+                  <span
+                    class="truncate"
+                    :class="wiersz.typ === 'kategoria' ? 'text-base-semibold text-ink-gray-7' : 'text-sm-medium text-ink-gray-7'"
+                  >
+                    {{ wiersz.nazwa || __('Pozostałe') }}
+                  </span>
+                  <span class="text-sm text-ink-gray-5">({{ wiersz.liczba }})</span>
+                  <span
+                    v-if="wiersz.nowosc"
+                    class="h-2 w-2 shrink-0 rounded-full bg-surface-blue-6"
+                    :title="__('Nowe dokumenty')"
+                  />
+                </button>
+                <!-- Menu poza przyciskiem zwijania: klik w menu nie zwija sekcji. -->
+                <Dropdown
+                  v-if="stan.czyAdmin && wiersz.sekcja"
+                  :options="menuSekcji(wiersz)"
+                  placement="right"
+                >
+                  <Button size="sm" variant="ghost" icon="more-horizontal" :aria-label="__('Działania')" />
+                </Dropdown>
+              </div>
               <div
                 v-else
                 class="flex items-center gap-3 rounded-lg border border-outline-gray-2 p-3 transition-colors"
@@ -209,6 +227,12 @@
                     @click="downloadDocument(wiersz.doc)"
                   />
                   <template v-if="stan.czyAdmin">
+                    <Button
+                      v-if="linia === 'OZE'"
+                      variant="ghost"
+                      :label="__('Edytuj')"
+                      @click="otworzEdycje(wiersz.doc)"
+                    />
                     <FileUploader
                       :upload-args="{ private: true }"
                       :file-types="['.pdf']"
@@ -250,18 +274,24 @@
           />
           <FormControl
             v-if="linia === 'OZE'"
-            v-model="addForm.kategoria"
+            :model-value="addForm.kategoria"
             type="select"
             :label="__('Kategoria')"
             :options="kategoriaOpcje"
             :disabled="addDocument.loading"
+            @update:model-value="
+              (v) => {
+                addForm.kategoria = v
+                addForm.folder = ''
+              }
+            "
           />
           <FormControl
-            v-if="linia === 'OZE' && stan.folderyOpcje.length"
+            v-if="linia === 'OZE' && folderyKategorii(stan.sekcje, addForm.kategoria).length"
             v-model="addForm.folder"
             type="select"
             :label="__('Folder (opcjonalnie)')"
-            :options="folderOpcje"
+            :options="folderOpcje(addForm.kategoria)"
             :disabled="addDocument.loading"
           />
           <FileUploader
@@ -322,17 +352,126 @@
         </div>
       </template>
     </Dialog>
+
+    <!-- Edytuj dokument OZE (ops#438): tytuł, kategoria, folder -->
+    <Dialog v-model:open="edycja.open" :title="__('Edytuj dokument')" size="md">
+      <template #default>
+        <div class="flex flex-col gap-4">
+          <FormControl v-model="edycja.tytul" type="text" :label="__('Tytuł')" :disabled="edycja.zapis" />
+          <FormControl
+            :model-value="edycja.kategoria"
+            type="select"
+            :label="__('Kategoria')"
+            :options="kategoriaOpcje"
+            :disabled="edycja.zapis"
+            @update:model-value="
+              (v) => {
+                edycja.kategoria = v
+                edycja.folder = ''
+              }
+            "
+          />
+          <FormControl
+            v-if="folderyKategorii(stan.sekcje, edycja.kategoria).length"
+            v-model="edycja.folder"
+            type="select"
+            :label="__('Folder (opcjonalnie)')"
+            :options="folderOpcje(edycja.kategoria)"
+            :disabled="edycja.zapis"
+          />
+          <ErrorMessage :message="edycja.blad" />
+        </div>
+      </template>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <Button :label="__('Anuluj')" variant="outline" @click="edycja.open = false" />
+          <Button
+            :label="__('Zapisz')"
+            variant="solid"
+            :loading="edycja.zapis"
+            :disabled="!edycja.tytul.trim()"
+            @click="zapiszEdycje"
+          />
+        </div>
+      </template>
+    </Dialog>
+
+    <!-- Nowa kategoria / nowy folder / zmiana nazwy (ops#438) -->
+    <Dialog v-model:open="dialogSekcji.open" :title="tytulDialoguSekcji" size="sm">
+      <template #default>
+        <div class="flex flex-col gap-4">
+          <FormControl
+            v-model="dialogSekcji.nazwa"
+            type="text"
+            :label="__('Nazwa')"
+            :disabled="dialogSekcji.zapis"
+            @keydown.enter="zapiszSekcje"
+          />
+          <ErrorMessage :message="dialogSekcji.blad" />
+        </div>
+      </template>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <Button :label="__('Anuluj')" variant="outline" @click="dialogSekcji.open = false" />
+          <Button
+            :label="__('Zapisz')"
+            variant="solid"
+            :loading="dialogSekcji.zapis"
+            :disabled="!dialogSekcji.nazwa.trim()"
+            @click="zapiszSekcje"
+          />
+        </div>
+      </template>
+    </Dialog>
+
+    <!-- Usuń kategorię / folder (ops#438) -->
+    <Dialog
+      v-model:open="usuwanieSekcji.open"
+      :title="usuwanieSekcji.wiersz?.typ === 'folder' ? __('Usuń folder') : __('Usuń kategorię')"
+      size="sm"
+    >
+      <template #default>
+        <div class="flex flex-col gap-4">
+          <p class="text-p-base text-ink-gray-7">
+            {{
+              usuwanieSekcji.wiersz?.typ === 'folder'
+                ? __('Folder {0} zostanie usunięty.', [usuwanieSekcji.wiersz?.nazwa || ''])
+                : __('Kategoria {0} zostanie usunięta.', [usuwanieSekcji.wiersz?.nazwa || ''])
+            }}
+          </p>
+          <ErrorMessage :message="usuwanieSekcji.blad" />
+        </div>
+      </template>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <Button :label="__('Anuluj')" variant="outline" @click="usuwanieSekcji.open = false" />
+          <Button
+            :label="__('Usuń')"
+            variant="solid"
+            theme="red"
+            :loading="usuwanieSekcji.zapis"
+            @click="potwierdzUsuniecieSekcji"
+          />
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>
 
 <script setup>
 import CheckIcon from '@/components/Icons/CheckIcon.vue'
-import { wierszeBiblioteki } from '@/utils/dokumentyKategorie'
+import {
+  bladNazwySekcji,
+  folderyKategorii,
+  kluczSekcji,
+  wierszeBiblioteki,
+} from '@/utils/dokumentyKategorie'
 import { onClickOutside } from '@vueuse/core'
 import {
   Badge,
   Button,
   Dialog,
+  Dropdown,
   ErrorMessage,
   FeatherIcon,
   FileUploader,
@@ -358,8 +497,8 @@ const stan = reactive({
   wojewodztwaUzytkownika: [],
   wojewodztwaOpcje: [],
   czyAdmin: false,
-  kategorieOpcje: [],
-  folderyOpcje: [],
+  // Drzewo kategorii i folderów OZE (ops#438): [{ name, nazwa, foldery: [{ name, nazwa }] }].
+  sekcje: [],
 })
 const listError = ref('')
 
@@ -373,8 +512,7 @@ const listResource = createResource({
     stan.wojewodztwaUzytkownika = data.wojewodztwa_uzytkownika || []
     stan.wojewodztwaOpcje = data.wojewodztwa_opcje || []
     stan.czyAdmin = Boolean(data.czy_admin)
-    stan.kategorieOpcje = data.kategorie_opcje || []
-    stan.folderyOpcje = data.foldery_opcje || []
+    stan.sekcje = data.sekcje || []
     listError.value = ''
   },
   onError: (err) => {
@@ -497,10 +635,10 @@ function wczytajRozwiniete() {
 
 const rozwiniete = ref(new Set(wczytajRozwiniete()))
 
-function przelaczSekcje(klucz) {
+function ustawRozwiniecie(klucz, rozwinieta) {
   const nowe = new Set(rozwiniete.value)
-  if (nowe.has(klucz)) nowe.delete(klucz)
-  else nowe.add(klucz)
+  if (rozwinieta) nowe.add(klucz)
+  else nowe.delete(klucz)
   rozwiniete.value = nowe
   try {
     localStorage.setItem(kluczPamieci, JSON.stringify([...nowe]))
@@ -509,12 +647,16 @@ function przelaczSekcje(klucz) {
   }
 }
 
+function przelaczSekcje(klucz) {
+  ustawRozwiniecie(klucz, !rozwiniete.value.has(klucz))
+}
+
 // OZE: nagłówki kategorii i folderów + dokumenty rozwiniętych sekcji
 // (`wierszeBiblioteki`, czysta funkcja z utils/dokumentyKategorie.js).
 // CP nie ma kategorii: same dokumenty, jak płaska lista sprzed tej zmiany.
 const wierszeListy = computed(() => {
   if (props.linia === 'OZE') {
-    return wierszeBiblioteki(visibleDocs.value, stan.kategorieOpcje, stan.folderyOpcje, rozwiniete.value)
+    return wierszeBiblioteki(visibleDocs.value, stan.sekcje, rozwiniete.value, stan.czyAdmin)
   }
   return visibleDocs.value.map((doc) => ({ typ: 'dokument', klucz: doc.name, doc, wFolderze: false }))
 })
@@ -573,13 +715,15 @@ const addError = ref('')
 // jest wymagana, więc dropdown musi mieć sensowny wybrany domyślnie wpis.
 const kategoriaOpcje = computed(() => [
   { label: __('Bez kategorii'), value: '' },
-  ...stan.kategorieOpcje.map((kategoria) => ({ label: kategoria, value: kategoria })),
+  ...stan.sekcje.map((kat) => ({ label: kat.nazwa, value: kat.nazwa })),
 ])
 
-const folderOpcje = computed(() => [
-  { label: __('Bez folderu'), value: '' },
-  ...stan.folderyOpcje.map((folder) => ({ label: folder, value: folder })),
-])
+function folderOpcje(kategoria) {
+  return [
+    { label: __('Bez folderu'), value: '' },
+    ...folderyKategorii(stan.sekcje, kategoria).map((folder) => ({ label: folder, value: folder })),
+  ]
+}
 
 function openAddDialog() {
   addForm.tytul = ''
@@ -687,6 +831,159 @@ function confirmDelete() {
   if (!deleteTarget.value) return
   deleteError.value = ''
   deleteDocument.submit({ dokument: deleteTarget.value.name })
+}
+
+// --- Admin: Edytuj dokument OZE (ops#438) -----------------------------------
+
+const edycja = reactive({ open: false, dokument: '', tytul: '', kategoria: '', folder: '', blad: '', zapis: false })
+
+function otworzEdycje(doc) {
+  // Kategoria albo folder spoza drzewa (dokument z "Pozostałe") startuje jako
+  // pusty wybór: serwer i tak odrzuciłby nieznaną wartość.
+  const kategoria = stan.sekcje.some((k) => k.nazwa === doc.kategoria) ? doc.kategoria : ''
+  const folder = folderyKategorii(stan.sekcje, kategoria).includes(doc.folder) ? doc.folder : ''
+  Object.assign(edycja, {
+    open: true,
+    dokument: doc.name,
+    tytul: doc.tytul || '',
+    kategoria,
+    folder,
+    blad: '',
+    zapis: false,
+  })
+}
+
+async function zapiszEdycje() {
+  edycja.blad = ''
+  edycja.zapis = true
+  try {
+    await call('crm.api.dokumenty.edytuj_dokument', {
+      dokument: edycja.dokument,
+      tytul: edycja.tytul.trim(),
+      kategoria: edycja.kategoria,
+      folder: edycja.folder,
+    })
+    edycja.open = false
+    toast.success(__('Dokument zapisany'))
+    listResource.reload()
+  } catch (err) {
+    edycja.blad = extractErrorMessage(err) || __('Nie udało się zapisać dokumentu')
+  } finally {
+    edycja.zapis = false
+  }
+}
+
+// --- Admin: kategorie i foldery (ops#438) --------------------------------------
+
+// tryb: 'kategoria' (nowa kategoria), 'folder' (nowy folder w wiersz.nazwa),
+// 'nazwa' (zmiana nazwy sekcji wiersz).
+const dialogSekcji = reactive({ open: false, tryb: '', wiersz: null, nazwa: '', blad: '', zapis: false })
+
+const tytulDialoguSekcji = computed(() => {
+  if (dialogSekcji.tryb === 'kategoria') return __('Nowa kategoria')
+  if (dialogSekcji.tryb === 'folder') return __('Nowy folder w kategorii {0}', [dialogSekcji.wiersz?.nazwa || ''])
+  return __('Zmień nazwę')
+})
+
+function otworzDialogSekcji(tryb, wiersz = null) {
+  Object.assign(dialogSekcji, {
+    open: true,
+    tryb,
+    wiersz,
+    nazwa: tryb === 'nazwa' ? wiersz.nazwa : '',
+    blad: '',
+    zapis: false,
+  })
+}
+
+// Nazwy sąsiednich sekcji, wśród których nowa nazwa musi być unikalna.
+function rodzenstwoDialogu() {
+  const { tryb, wiersz } = dialogSekcji
+  const kategorie = stan.sekcje.map((k) => k.nazwa)
+  if (tryb === 'kategoria') return kategorie
+  if (tryb === 'folder') return folderyKategorii(stan.sekcje, wiersz.nazwa)
+  const sasiedzi = wiersz.typ === 'kategoria' ? kategorie : folderyKategorii(stan.sekcje, wiersz.kategoria)
+  return sasiedzi.filter((n) => n !== wiersz.nazwa)
+}
+
+const BLEDY_NAZWY = {
+  pusta: () => __('Podaj nazwę.'),
+  ukosnik: () => __('Nazwa nie może zawierać znaku /.'),
+  'za-dluga': () => __('Nazwa może mieć najwyżej 140 znaków.'),
+  zajeta: () => __('Taka nazwa już istnieje w tym miejscu.'),
+}
+
+async function zapiszSekcje() {
+  if (dialogSekcji.zapis) return
+  const kodBledu = bladNazwySekcji(dialogSekcji.nazwa, rodzenstwoDialogu())
+  if (kodBledu) {
+    dialogSekcji.blad = BLEDY_NAZWY[kodBledu]()
+    return
+  }
+  const { tryb, wiersz } = dialogSekcji
+  const nazwa = dialogSekcji.nazwa.trim()
+  dialogSekcji.blad = ''
+  dialogSekcji.zapis = true
+  try {
+    if (tryb === 'nazwa') {
+      await call('crm.api.dokumenty.zmien_nazwe_sekcji', { sekcja: wiersz.sekcja, nazwa })
+      // Rozwinięta sekcja zostaje rozwinięta pod nową nazwą (klucz idzie po nazwie).
+      if (wiersz.rozwinieta) {
+        ustawRozwiniecie(wiersz.typ === 'kategoria' ? kluczSekcji(nazwa) : kluczSekcji(wiersz.kategoria, nazwa), true)
+      }
+    } else {
+      await call('crm.api.dokumenty.dodaj_sekcje', {
+        nazwa,
+        kategoria: tryb === 'folder' ? wiersz.nazwa : '',
+      })
+      // Nowy folder ma być od razu widoczny: rozwiń jego kategorię.
+      if (tryb === 'folder') ustawRozwiniecie(kluczSekcji(wiersz.nazwa), true)
+    }
+    dialogSekcji.open = false
+    listResource.reload()
+  } catch (err) {
+    dialogSekcji.blad = extractErrorMessage(err) || __('Nie udało się zapisać')
+  } finally {
+    dialogSekcji.zapis = false
+  }
+}
+
+function przesunSekcje(wiersz, kierunek) {
+  call('crm.api.dokumenty.przesun_sekcje', { sekcja: wiersz.sekcja, kierunek })
+    .then(() => listResource.reload())
+    .catch((err) => toast.error(extractErrorMessage(err) || __('Nie udało się przesunąć')))
+}
+
+const usuwanieSekcji = reactive({ open: false, wiersz: null, blad: '', zapis: false })
+
+function otworzUsuniecieSekcji(wiersz) {
+  Object.assign(usuwanieSekcji, { open: true, wiersz, blad: '', zapis: false })
+}
+
+async function potwierdzUsuniecieSekcji() {
+  usuwanieSekcji.blad = ''
+  usuwanieSekcji.zapis = true
+  try {
+    await call('crm.api.dokumenty.usun_sekcje', { sekcja: usuwanieSekcji.wiersz.sekcja })
+    usuwanieSekcji.open = false
+    listResource.reload()
+  } catch (err) {
+    usuwanieSekcji.blad = extractErrorMessage(err) || __('Nie udało się usunąć')
+  } finally {
+    usuwanieSekcji.zapis = false
+  }
+}
+
+function menuSekcji(wiersz) {
+  return [
+    { label: __('Zmień nazwę'), icon: 'edit-2', onClick: () => otworzDialogSekcji('nazwa', wiersz) },
+    ...(wiersz.typ === 'kategoria'
+      ? [{ label: __('Dodaj folder'), icon: 'folder-plus', onClick: () => otworzDialogSekcji('folder', wiersz) }]
+      : []),
+    { label: __('W górę'), icon: 'arrow-up', disabled: wiersz.pierwsza, onClick: () => przesunSekcje(wiersz, 'gora') },
+    { label: __('W dół'), icon: 'arrow-down', disabled: wiersz.ostatnia, onClick: () => przesunSekcje(wiersz, 'dol') },
+    { label: __('Usuń'), icon: 'trash-2', theme: 'red', onClick: () => otworzUsuniecieSekcji(wiersz) },
+  ]
 }
 
 // --- Helpers -----------------------------------------------------------------------
