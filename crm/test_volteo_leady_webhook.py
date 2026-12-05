@@ -835,12 +835,33 @@ class TestEtykietaKampaniiMeta(unittest.TestCase):
 	def test_kampania_bez_terminu(self):
 		self.assertEqual(etykieta_kampanii_meta("GORZÓW", "Kampania bez nawiasów"), "Gorzów")
 
-	def test_zestaw_w_nawiasach_daje_etykiete_z_kampanii(self):
+	def test_zestaw_w_nawiasach_styl_pe(self):
+		# nazwy z produkcji 2026-12-05
+		self.assertEqual(
+			etykieta_kampanii_meta("[PE][LUBLIN DĘBLIN][MAG][12.2026]", "[PE][LEADY MAGAZYN][12.2026]"),
+			"Lublin Dęblin, 12.2026",
+		)
+		self.assertEqual(
+			etykieta_kampanii_meta("[PE][WROCŁAW NYSA][MAG][12.2026]", "[PE][LEADY MAGAZYN][12.2026]"),
+			"Wrocław Nysa, 12.2026",
+		)
+
+	def test_zestaw_w_nawiasach_styl_simpless(self):
+		# jak etykieta webhooka Make dla tego samego leada (CRM-LEAD-2026-22320)
 		self.assertEqual(
 			etykieta_kampanii_meta(
-				"[S][ŁÓDŹ][CENÓWKA][26.11.2026]", "[S][KAMPANIA LEADOWA][ŁÓDŹ][24.11.2026]"
+				"[S][ŁÓDŹ][CENÓWKA][26.11.2026] \u2013 kopia",
+				"[S][KAMPANIA LEADOWA][ŁÓDŹ][24.11.2026] \u2013 kopia",
 			),
 			"Łódź, 24.11",
+		)
+
+	def test_termin_z_zestawu_gdy_kampania_bez_daty(self):
+		self.assertEqual(etykieta_kampanii_meta("[PE][GORZÓW][MAG][12.2026]", "Kampania"), "Gorzów, 12.2026")
+
+	def test_zestaw_bez_regionu(self):
+		self.assertEqual(
+			etykieta_kampanii_meta("[PE][12.2026]", "[PE][KAMPANIA LEADOWA][ŁÓDŹ][04.12.2026]"), "Łódź, 04.12"
 		)
 
 	def test_brak_zestawu(self):

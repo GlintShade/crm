@@ -692,27 +692,59 @@ def _pole_ladunku_meta(klucz_pytania: str) -> str | None:
 	return None
 
 
-def etykieta_kampanii_meta(zestaw: Any, kampania: Any) -> str:
-	"""Etykieta kampanii dla CC z nazw z Graph API.
+def _wielka_litera_slow(tekst: str) -> str:
+	return tekst.title() if tekst == tekst.upper() else tekst
 
-	Region z nazwy zestawu reklam (`WROCŁAW NYSA` -> `Wrocław Nysa`), termin z ostatniego
-	segmentu daty w nazwie kampanii (`[PE][LEADY MAGAZYN][12.2026]` -> `12.2026`,
-	`[...][04.12.2026]` -> `04.12`): `Wrocław Nysa, 12.2026`. Zestaw pusty (lead organiczny)
-	albo nazwany w nawiasach (stary styl `[S][WROCŁAW][MAG][...]`): etykieta z nazwy kampanii
-	przez `kampania_czytelna`, jak dla Make."""
-	nazwa_zestawu = _tekst(zestaw)
-	nazwa_kampanii = _tekst(kampania)
-	if not nazwa_zestawu or "[" in nazwa_zestawu:
-		return kampania_czytelna(nazwa_kampanii)
-	region = nazwa_zestawu.title() if nazwa_zestawu == nazwa_zestawu.upper() else nazwa_zestawu
-	for segment in reversed(_SEGMENT_KAMPANII.findall(nazwa_kampanii)):
+
+def _region_z_segmentow(nazwa: str) -> str:
+	"""Pierwszy segment `[...]` nazwy, ktory nie jest znacznikiem (`[S]`, `[PE]`, `KAMPANIA...`)
+	ani data: `[PE][LUBLIN DĘBLIN][MAG][12.2026]` -> `Lublin Dęblin`."""
+	for segment in _SEGMENT_KAMPANII.findall(nazwa):
+		segment = segment.strip()
+		wielkie = segment.upper()
+		if (
+			not segment
+			or wielkie in _SEGMENTY_KAMPANII_POMIJANE
+			or "KAMPANIA" in wielkie
+			or _DATA_KAMPANII.match(segment)
+			or _MIESIAC_KAMPANII.match(segment)
+		):
+			continue
+		return _wielka_litera_slow(segment)
+	return ""
+
+
+def _termin_z_segmentow(nazwa: str) -> str:
+	"""Ostatni segment daty: `12.2026` zostaje, `04.12.2026` -> `04.12`; brak -> pusty tekst."""
+	for segment in reversed(_SEGMENT_KAMPANII.findall(nazwa)):
 		segment = segment.strip()
 		if _MIESIAC_KAMPANII.match(segment):
-			return "%s, %s" % (region, segment)
+			return segment
 		data = _DATA_KAMPANII.match(segment)
 		if data:
-			return "%s, %02d.%02d" % (region, int(data.group(1)), int(data.group(2)))
-	return region
+			return "%02d.%02d" % (int(data.group(1)), int(data.group(2)))
+	return ""
+
+
+def etykieta_kampanii_meta(zestaw: Any, kampania: Any) -> str:
+	"""Etykieta kampanii dla CC z nazw z Graph API: `<Region>, <termin>`.
+
+	Region z nazwy zestawu reklam: cala nazwa bez nawiasow (`WROCŁAW NYSA` -> `Wrocław Nysa`)
+	albo pierwszy segment regionu w nawiasach (`[PE][LUBLIN DĘBLIN][MAG][12.2026]` ->
+	`Lublin Dęblin`, styl Simpless `[S][ŁÓDŹ][CENÓWKA][26.11.2026]` -> `Łódź`). Termin z
+	ostatniego segmentu daty w nazwie kampanii, a gdy go brak, w nazwie zestawu
+	(`[PE][LEADY MAGAZYN][12.2026]` -> `12.2026`, `[...][24.11.2026]` -> `24.11`). Zestaw pusty
+	(lead organiczny) albo bez regionu: etykieta z nazwy kampanii przez `kampania_czytelna`."""
+	nazwa_zestawu = _tekst(zestaw)
+	nazwa_kampanii = _tekst(kampania)
+	if "[" in nazwa_zestawu:
+		region = _region_z_segmentow(nazwa_zestawu)
+	else:
+		region = _wielka_litera_slow(nazwa_zestawu)
+	if not region:
+		return kampania_czytelna(nazwa_kampanii)
+	termin = _termin_z_segmentow(nazwa_kampanii) or _termin_z_segmentow(nazwa_zestawu)
+	return "%s, %s" % (region, termin) if termin else region
 
 
 def data_zgloszenia_meta(czas_utworzenia: Any) -> str:
