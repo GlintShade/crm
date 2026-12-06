@@ -30,7 +30,26 @@
         {{ o.telefon }}
       </div>
       <div class="flex flex-wrap gap-1">
-        <Badge v-for="p in o.pigulki" :key="p" :label="p" variant="subtle" />
+        <Badge
+          v-for="p in o.produkty"
+          :key="p"
+          variant="subtle"
+          theme="blue"
+          size="sm"
+          :label="p"
+        />
+        <Badge
+          v-if="zasadyDotacjiBadge(o.zasady)"
+          variant="subtle"
+          :theme="zasadyDotacjiBadge(o.zasady).kolor"
+          size="md"
+          :label="zasadyDotacjiBadge(o.zasady).etykieta"
+        />
+        <Badge
+          v-if="o.produkt_reklamy"
+          :label="__('Produkt reklamy: {0}', [o.produkt_reklamy])"
+          variant="subtle"
+        />
         <Badge v-if="o.region" :label="o.region" variant="subtle">
           <template #prefix><LucideMapPin class="size-3" /></template>
         </Badge>
@@ -60,6 +79,7 @@ import LucideMapPin from '~icons/lucide/map-pin'
 import { Badge, Button } from 'frappe-ui'
 import { globalStore } from '@/stores/global'
 import { notificationsStore, visible } from '@/stores/notifications'
+import { zasadyDotacjiBadge } from '@/utils/zasadyDotacji'
 import { dodaj, usun, widoczne, ukryte } from '@/utils/nowyLead'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
