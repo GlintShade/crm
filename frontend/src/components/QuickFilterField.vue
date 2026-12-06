@@ -1,11 +1,18 @@
 <template>
-  <FormControl
+  <!-- ops#439: wrapper bierze klase szerokosci z paska; bez niego `w-full`
+       trafial na sam checkbox (puste szerokie pole bez etykiety). -->
+  <div
     v-if="filter.fieldtype == 'Check'"
-    v-model="filter.value"
-    :label="filter.label"
-    type="checkbox"
-    @change.stop="updateFilter(filter, $event.target.checked)"
-  />
+    class="flex h-7 items-center overflow-hidden whitespace-nowrap px-2"
+    :title="filter.label"
+  >
+    <FormControl
+      v-model="filter.value"
+      :label="filter.label"
+      type="checkbox"
+      @change.stop="updateFilter(filter, $event.target.checked)"
+    />
+  </div>
   <QuickFilterCheckList
     v-else-if="jestWielokrotny"
     :label="filter.label"
