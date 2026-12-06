@@ -143,6 +143,7 @@
       </SidebarLink>
     </div>
     <Notifications />
+    <NowyLeadPopup />
     <Settings />
     <HelpModal
       v-if="showHelpModal"
@@ -192,6 +193,7 @@ import NotificationsIcon from '@/components/Icons/NotificationsIcon.vue'
 import HelpIcon from '@/components/Icons/HelpIcon.vue'
 import SidebarLink from '@/components/SidebarLink.vue'
 import Notifications from '@/components/Notifications.vue'
+import NowyLeadPopup from '@/components/NowyLeadPopup.vue'
 import Settings from '@/components/Settings/Settings.vue'
 import SalesHierarchyBanner from '@/components/SalesHierarchyBanner.vue'
 import { viewsStore } from '@/stores/views'

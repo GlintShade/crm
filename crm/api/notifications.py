@@ -21,7 +21,9 @@ def get_notifications():
 				"creation": notification.creation,
 				"from_user": {
 					"name": notification.from_user,
-					"full_name": frappe.get_value("User", notification.from_user, "full_name"),
+					"full_name": frappe.get_value("User", notification.from_user, "full_name")
+					if notification.from_user
+					else None,
 				},
 				"type": notification.type,
 				"to_user": notification.to_user,

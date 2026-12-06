@@ -37,7 +37,7 @@
       >
         <RouterLink
           v-for="n in notifications.data"
-          :key="n.comment"
+          :key="n.comment || n.notification_type_doc + n.creation"
           :to="getRoute(n)"
           class="flex cursor-pointer items-start gap-2.5 px-4 py-2.5 hover:bg-surface-gray-2"
           @click="markAsRead(n.comment || n.notification_type_doc)"
@@ -48,6 +48,7 @@
               :class="[n.read ? 'bg-transparent' : 'bg-surface-gray-10']"
             />
             <WhatsAppIcon v-if="n.type == 'WhatsApp'" class="size-7" />
+            <NotificationsIcon v-else-if="n.type == 'Lead'" class="size-7" />
             <UserAvatar v-else :user="n.from_user.name" size="lg" />
           </div>
           <div>
