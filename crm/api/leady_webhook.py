@@ -230,6 +230,27 @@ def _zakolejkuj_sms_dyzurny(lead: str) -> None:
 		)
 
 
+def _zakolejkuj_powiadomienie_cc(lead: str) -> None:
+	"""Dzwonek i okienko dla CC (ops#445): ten sam wzorzec co `_zakolejkuj_sms_dyzurny`."""
+
+	def _enqueue() -> None:
+		try:
+			frappe.enqueue("crm.api.powiadomienie_cc.powiadom_cc", queue="short", lead=lead)
+		except Exception:
+			frappe.log_error(
+				title="Powiadomienie CC",
+				message=f"Lead {lead}: nie udało się zakolejkować\n{frappe.get_traceback()}",
+			)
+
+	try:
+		frappe.db.after_commit.add(_enqueue)
+	except Exception:
+		frappe.log_error(
+			title="Powiadomienie CC",
+			message=f"Lead {lead}: nie udało się zarejestrować callbacku\n{frappe.get_traceback()}",
+		)
+
+
 def _zakolejkuj_sms_lead_bezposredni(lead: str, ponowne: bool = False) -> None:
 	"""SMS do handlowca o leadzie z reguły (ops#347): ten sam wzorzec co `_zakolejkuj_sms_dyzurny`.
 
@@ -271,6 +292,7 @@ def _sms_dla_scalonego(lead: str) -> None:
 	except Exception:
 		frappe.log_error(title="Webhook leadów: przydział", message=frappe.get_traceback())
 	_zakolejkuj_sms_dyzurny(lead)
+	_zakolejkuj_powiadomienie_cc(lead)
 
 
 def _wstaw_leada(dane: dict) -> tuple["frappe.model.document.Document", dict | None]:
@@ -368,6 +390,7 @@ def przyjmij_ladunek(ladunek: dict) -> dict:
 	_zakolejkuj_sms_powitalny(doc.name)
 	if przydzial is None:
 		_zakolejkuj_sms_dyzurny(doc.name)
+		_zakolejkuj_powiadomienie_cc(doc.name)
 	else:
 		try:
 			zapisz_slad_przydzialu(doc.name, przydzial)
