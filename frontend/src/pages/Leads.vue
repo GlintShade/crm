@@ -427,7 +427,10 @@ function getRow(name, field) {
 const rows = computed(() => {
   if (!leads.value?.data?.data) return []
   if (grupowanie.value?.aktywne.value) {
-    return grupowanie.value.wiersze((r) => parseRows(r, leads.value.data.columns))
+    return grupowanie.value.wiersze(
+      (r) => parseRows(r, leads.value.data.columns),
+      leads.value.data.columns,
+    )
   } else if (leads.value.data.view_type === 'kanban') {
     return getKanbanRows(leads.value.data.data, leads.value.data.fields)
   } else {

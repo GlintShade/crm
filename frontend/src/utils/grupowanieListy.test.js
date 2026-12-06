@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { reactive } from 'vue'
 import {
   STAN_PUSTY,
   czyZwinieta,
@@ -131,6 +132,31 @@ describe('budowanie grup', () => {
     w[0].onToggle()
     w[0].onMore()
     expect(wywolania).toEqual([['p', 'Lead'], ['w', 'Lead']])
+  })
+  it('pamiec: zmiana jednej grupy parsuje tylko ja, flaga wczytuje nie parsuje, nowa pamiec parsuje wszystko', () => {
+    const d = reactive({
+      Lead: { wiersze: [{ name: 'a' }], wczytuje: false },
+      'Montaż': { wiersze: [{ name: 'c' }], wczytuje: false },
+    })
+    const st = { pole: 'status', pokazPuste: false, zwiniete: [] }
+    const gr = grupy.slice(0, 2)
+    const parsuj = vi.fn((r) => r.map((x) => ({ ...x })))
+    let pamiec = new WeakMap()
+    const buduj = () => wierszeGrup(zbudujGrupy(gr, st, d), parsuj, {}, pamiec)
+    const w1 = buduj()
+    expect(parsuj).toHaveBeenCalledTimes(2)
+    d.Lead = { ...d.Lead, wczytuje: true }
+    const w2 = buduj()
+    expect(parsuj).toHaveBeenCalledTimes(2)
+    expect(w2[0].rows).toBe(w1[0].rows)
+    d.Lead = { wiersze: [{ name: 'a' }, { name: 'b' }], wczytuje: false }
+    const w3 = buduj()
+    expect(parsuj).toHaveBeenCalledTimes(3)
+    expect(w3[0].rows).not.toBe(w1[0].rows)
+    expect(w3[1].rows).toBe(w1[1].rows)
+    pamiec = new WeakMap()
+    buduj()
+    expect(parsuj).toHaveBeenCalledTimes(5)
   })
   it('podsumowanie', () => {
     expect(podsumowanie(grupy)).toEqual({ razem: 62, liczbaGrup: 3 })
