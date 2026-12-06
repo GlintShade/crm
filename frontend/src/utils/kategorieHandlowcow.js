@@ -22,6 +22,18 @@ export function klasaWiersza(k) {
   return SLUGI[k] ? `kat-${SLUGI[k]}` : ''
 }
 
+/**
+ * Klasa wiersza listy leadów: pasek kategorii plus czerwone tło leada "Wymaga uwagi" (ops#439).
+ * Token `bg-surface-red-2` sam zmienia wartość w ciemnym motywie; `lead-wymaga-uwagi` służy
+ * stylom najechania i zaznaczenia w LeadsListView.vue. Brak pola (brak odczytu) = bez tła.
+ */
+export function klasaWierszaLeada(row) {
+  const r = row || {}
+  return [klasaWiersza(r._kategoria), Number(r.custom_wymaga_uwagi) ? 'bg-surface-red-2 lead-wymaga-uwagi' : '']
+    .filter(Boolean)
+    .join(' ')
+}
+
 /** Klik dodaje kategorię do wyboru albo ją usuwa; nowa tablica w kolejności KATEGORIE (pusta = filtr wyłączony). */
 export function przelacz(aktywne, kliknieta) {
   const wybrane = new Set(aktywne)

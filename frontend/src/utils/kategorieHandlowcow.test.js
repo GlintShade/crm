@@ -1,4 +1,4 @@
-import { KATEGORIE, kolorKategorii } from '@/utils/kategorieHandlowcow'
+import { KATEGORIE, klasaWierszaLeada, kolorKategorii } from '@/utils/kategorieHandlowcow'
 
 describe('kategorieHandlowcow', () => {
   it('każda kategoria ma kolor', () => {
@@ -55,5 +55,27 @@ d2('stylRamki', () => {
   })
   i2('Standard: biała ramka z ciemnym pierścieniem', () => {
     e2(stylRamki('Standard')).toEqual({ borderColor: '#ffffff', boxShadow: '0 0 0 1px #3b4252' })
+  })
+})
+
+describe('klasaWierszaLeada (ops#439)', () => {
+  it('lead z "Wymaga uwagi" ma czerwone tło (1, "1", true)', () => {
+    const czerwony = 'bg-surface-red-2 lead-wymaga-uwagi'
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: 1 })).toBe(czerwony)
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: '1' })).toBe(czerwony)
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: true })).toBe(czerwony)
+  })
+  it('bez znacznika albo bez pola (brak odczytu): bez tła', () => {
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: 0 })).toBe('')
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: '0' })).toBe('')
+    expect(klasaWierszaLeada({ custom_wymaga_uwagi: null })).toBe('')
+    expect(klasaWierszaLeada({})).toBe('')
+    expect(klasaWierszaLeada(undefined)).toBe('')
+  })
+  it('łączy pasek kategorii z czerwonym tłem', () => {
+    expect(klasaWierszaLeada({ _kategoria: 'Priorytet' })).toBe('kat-priorytet')
+    expect(klasaWierszaLeada({ _kategoria: 'Priorytet', custom_wymaga_uwagi: 1 })).toBe(
+      'kat-priorytet bg-surface-red-2 lead-wymaga-uwagi',
+    )
   })
 })

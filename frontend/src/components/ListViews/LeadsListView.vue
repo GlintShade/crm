@@ -59,7 +59,7 @@
       v-slot="{ column, item, row }"
       :rows="rows"
       doctype="CRM Lead"
-      :rowClass="(row) => klasaWiersza(row._kategoria)"
+      :rowClass="klasaWierszaLeada"
     >
       <ListRowItem :item="item" :align="column.align" class="overflow-hidden">
         <template #prefix>
@@ -323,7 +323,7 @@ import {
 import { sessionStore } from '@/stores/session'
 import { usersStore } from '@/stores/users'
 import { ref, computed, watch } from 'vue'
-import { klasaWiersza } from '@/utils/kategorieHandlowcow'
+import { klasaWierszaLeada } from '@/utils/kategorieHandlowcow'
 
 // Kolumny CC z ikona w naglowku i kontrolka wypelniajaca komorke: naglowek
 // jest wysrodkowany, a komorka zajmuje cala szerokosc (bez odstepu prefiksu).
@@ -539,5 +539,16 @@ defineExpose({
 :deep(.kat-nie-umawiac) {
   box-shadow: inset 4px 0 0 #6f7783;
   opacity: 0.6;
+}
+/* ops#439: lead "Wymaga uwagi" ma tlo bg-surface-red-2 (klasaWierszaLeada); najechanie i
+   zaznaczenie dostaja wlasne reguly jak wiersz zadania po terminie (TasksListView.vue). */
+:deep(.lead-wymaga-uwagi:hover) {
+  background-color: var(--surface-red-3);
+}
+:deep(.lead-wymaga-uwagi.bg-surface-gray-2) {
+  background-color: var(--surface-gray-2);
+}
+:deep(.lead-wymaga-uwagi.bg-surface-gray-2:hover) {
+  background-color: var(--surface-gray-3);
 }
 </style>

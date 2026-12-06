@@ -406,12 +406,13 @@ class TestAllowlistyLeadow(unittest.TestCase):
 		)
 
 	def test_f_filter_fields_lead_liczba_i_kolejnosc(self: "TestAllowlistyLeadow") -> None:
-		self.assertEqual(len(FILTER_FIELDS_LEAD), 25)
+		self.assertEqual(len(FILTER_FIELDS_LEAD), 26)
 		self.assertEqual(
 			[fieldname for fieldname, _ in FILTER_FIELDS_LEAD],
 			[
 				"status",
 				"custom_status_handlowy",
+				"custom_wymaga_uwagi",
 				"custom_cc",
 				"custom_czas_do_kontaktu",
 				"custom_proby_kontaktu",

@@ -1487,13 +1487,15 @@ def _dolacz_pola_decyzyjne_lead(doctype: str, rows: list) -> None:
 	handlowiec moze zmienic status danego leada, a do tego potrzebuje
 	`lead_owner` i `custom_przydzial_bezposredni`. Dopisujemy je do `rows`
 	(w miejscu) tylko, gdy pole istnieje i wolajacy ma do niego odczyt;
-	domyslne kolumny listy sie nie zmieniaja.
+	domyslne kolumny listy sie nie zmieniaja. ops#439: tak samo
+	`custom_wymaga_uwagi`, od ktorego zalezy czerwone tlo wiersza.
 	"""
 	if doctype != "CRM Lead":
 		return
 	meta = frappe.get_meta(doctype)
 	dodatkowe = [
-		f for f in ("lead_owner", "custom_przydzial_bezposredni") if meta.has_field(f) and f not in rows
+		f for f in ("lead_owner", "custom_przydzial_bezposredni", "custom_wymaga_uwagi")
+		if meta.has_field(f) and f not in rows
 	]
 	rows.extend(_odfiltruj_niedozwolone_klucze(doctype, dodatkowe))
 

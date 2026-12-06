@@ -134,6 +134,7 @@ SORT_FIELDS_LEAD: tuple[tuple[str, str | None], ...] = (
 FILTER_FIELDS_LEAD: tuple[tuple[str, str | None], ...] = (
 	("status", "Status CC"),
 	("custom_status_handlowy", None),
+	("custom_wymaga_uwagi", "Wymaga uwagi"),
 	("custom_cc", "Przypisany CC"),
 	("custom_czas_do_kontaktu", "Czas do pierwszego kontaktu"),
 	("custom_proby_kontaktu", "Próby kontaktu"),
