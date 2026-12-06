@@ -75,3 +75,47 @@ export function oddajSterowanie() {
   }
   return new Promise((ok) => setTimeout(ok, 0))
 }
+
+// Szkielet wiersza (ListRows.vue): tlo pustych miejsc listy, kafel co wysokosc
+// wiersza. Geometria jak ListRow frappe-ui: siatka px-2 (8 px), gap-4 (16 px),
+// pole wyboru 14 px, wiersz 40 px, kreska 1 px wcieta mx-2, kolor outline-gray-1.
+const KOLOR_PASKA = 'var(--surface-gray-3)'
+const UDZIAL_PASKA = [0.7, 0.5, 0.6]
+const SZEROKOSC_STALA = /^(\d*\.?\d+)(px|rem)$/
+// pasek tam, gdzie tresc komorki (alignmentMap frappe-ui)
+const WYROWNANIE = { right: 1, end: 1, center: 0.5, middle: 0.5 }
+
+/**
+ * Wartosc `background` (same gradienty, kolory z tokenow motywu): na kazda
+ * kolumne jeden pasek 50 do 70% jej szerokosci, wysrodkowany w pionie, plus
+ * kreska wiersza. Przegladarka maluje to sama przy przewijaniu. Jedna warstwa
+ * na kolumne: zaokraglone konce (dwa gradienty wiecej) mierzalnie wydluzaly
+ * malowanie przy wczytaniu listy.
+ */
+export function tloSzkieletu(kolumny, zaznaczanie) {
+  const h = WYSOKOSCI.wiersz
+  const kafel = `${h}px repeat-y`
+  const srodek = (h - 1) / 2
+  const pasek = `${KOLOR_PASKA} ${srodek - 6}px ${srodek + 6}px`
+  const warstwy = []
+  const x = { px: zaznaczanie ? 8 + 14 + 16 : 8, rem: 0 }
+  for (const [i, k] of kolumny.entries()) {
+    const m = SZEROKOSC_STALA.exec(String(k.width ?? ''))
+    // shortcut: za kolumna fr (liczba) pozycji nie znamy, wiec paski koncza sie na niej; lista leadow ma same rem/px
+    if (!m) break
+    const [, n, jedn] = m
+    const udzial = UDZIAL_PASKA[i % 3]
+    const wcieto = +(n * (1 - udzial) * (WYROWNANIE[k.align] ?? 0)).toFixed(3)
+    const lewo = `${x.px}px + ${x.rem}rem + ${wcieto}${jedn}`
+    const szer = `${+(n * udzial).toFixed(3)}${jedn}`
+    warstwy.push(
+      `linear-gradient(transparent ${srodek - 6}px, ${pasek}, transparent ${srodek + 6}px) calc(${lewo}) 0 / ${szer} ${kafel}`,
+    )
+    x[jedn] += +n
+    x.px += 16
+  }
+  warstwy.push(
+    `linear-gradient(transparent ${h - 1}px, var(--outline-gray-1) ${h - 1}px) 8px 0 / calc(100% - 16px) ${kafel}`,
+  )
+  return warstwy.join(', ')
+}

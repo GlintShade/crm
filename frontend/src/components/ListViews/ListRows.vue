@@ -4,13 +4,14 @@
     ref="grupyEl"
     class="mx-3 mt-2 h-full overflow-y-auto sm:mx-5"
   >
-    <div v-if="wirtualne" :style="grupy.odstepy">
+    <div v-if="wirtualne" :style="szkielet">
+      <div class="szkielet szkielet-gora" :style="grupy.odstepy.gora" />
       <div
         v-for="{ v, e, r } in grupy.widoczne"
         :key="e.key"
         :ref="grupy.mierz"
         :data-index="v.index"
-        :class="e.klasa"
+        :class="[e.klasa, e.typ === 'wiersz' && !r ? 'szkielet' : '']"
         :style="e.typ === 'wiersz' && !r ? ZASTEPCZY : null"
       >
         <GrupaNaglowek
@@ -45,6 +46,7 @@
           </span>
         </div>
       </div>
+      <div class="szkielet" :style="grupy.odstepy.dol" />
     </div>
     <template v-else>
       <div v-for="group in reactivieRows" :key="group.group">
@@ -89,12 +91,14 @@
     class="mx-3 sm:mx-5"
     @scroll="handleScroll"
   >
-    <div v-if="wirtualne" :style="plaska.odstepy">
+    <div v-if="wirtualne" :style="szkielet">
+      <div class="szkielet szkielet-gora" :style="plaska.odstepy.gora" />
       <div
         v-for="{ v, e, r } in plaska.widoczne"
         :key="e.key"
         :ref="plaska.mierz"
         :data-index="v.index"
+        :class="r ? null : 'szkielet'"
         :style="r ? null : ZASTEPCZY"
       >
         <WierszListy
@@ -104,6 +108,7 @@
           :sloty="sloty"
         />
       </div>
+      <div class="szkielet" :style="plaska.odstepy.dol" />
     </div>
     <template v-else>
       <ListRow
@@ -130,10 +135,12 @@ import {
   ilePorcja,
   doDorysowania,
   oddajSterowanie,
+  tloSzkieletu,
 } from '@/utils/listaWirtualna'
 import {
   ref,
   computed,
+  inject,
   reactive,
   watch,
   onBeforeUnmount,
@@ -195,6 +202,16 @@ const WierszListy = {
 }
 const ZASTEPCZY = { height: `${WYSOKOSCI.wiersz}px` }
 
+// Szkielet wierszy w pustych miejscach (odstepy i ZASTEPCZY): samo tlo CSS z
+// kolumn listy, liczone tylko przy zmianie kolumn; przewijanie maluje je bez Vue.
+const list = inject('list', null)
+const tloKolumn = computed(() =>
+  props.wirtualne && list
+    ? tloSzkieletu(list.value.columns, list.value.options.selectable)
+    : '',
+)
+const szkielet = computed(() => ({ '--szkielet-tlo': tloKolumn.value }))
+
 // ops#436: nowe dane listy rysuja sie porcjami (budzet ok. 30 ms), miedzy
 // porcjami przegladarka obsluguje klikniecia. `przyjete` (klucz -> wiersz) to
 // wiersze, ktore wolno juz narysowac; null = zwykly tryb (przewijanie bez porcji).
@@ -234,12 +251,15 @@ function wirtualizator(aktywny, element, poczatek) {
     return lista
   })
   // Wiersze zostaja w zwyklym przeplywie (szerokosc w-max i siatka jak naglowek),
-  // a niewidoczne zastepuje odstep u gory i u dolu.
+  // a niewidoczne zastepuje odstep (element ze szkieletem) u gory i u dolu.
   const odstepy = computed(() => {
     const w = widoczne.value
     const gora = w.length ? w[0].v.start : 0
     const dol = v.value.getTotalSize() - (w.length ? w[w.length - 1].v.end : 0)
-    return { paddingTop: `${gora}px`, paddingBottom: `${Math.max(dol, 0)}px` }
+    return {
+      gora: { height: `${gora}px` },
+      dol: { height: `${Math.max(dol, 0)}px` },
+    }
   })
   const mierz = (el) => el && v.value.measureElement(el)
   const przesuniecie = () => v.value.scrollOffset ?? 0
@@ -326,3 +346,15 @@ onMounted(() => {
   }
 })
 </script>
+
+<style scoped>
+/* Szkielet wierszy: tlo z tloSzkieletu (utils/listaWirtualna.js). Bez pulsowania:
+   dolny odstep jest prawie zawsze na stronie, wiec animacja chodzilaby bez przerwy. */
+.szkielet {
+  background: var(--szkielet-tlo);
+}
+/* gorny odstep: wzor od dolu, zeby wiersze szkieletu stykaly sie z pierwszym narysowanym */
+.szkielet-gora {
+  background-position-y: bottom;
+}
+</style>

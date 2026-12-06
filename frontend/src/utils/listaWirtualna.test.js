@@ -5,6 +5,7 @@ import {
   ilePorcja,
   doDorysowania,
   oddajSterowanie,
+  tloSzkieletu,
 } from './listaWirtualna'
 
 const grupa = (nazwa, nadpisz = {}) => ({
@@ -113,5 +114,44 @@ describe('porcje (ops#436)', () => {
 
   it('oddajSterowanie rozstrzyga sie', async () => {
     await expect(oddajSterowanie()).resolves.toBeUndefined()
+  })
+})
+
+describe('tloSzkieletu', () => {
+  const warstwy = (tlo) => tlo.split(/, (?=(?:linear|radial)-gradient)/)
+
+  it('jedna warstwa na kolumne plus kreska wiersza, kafel 41 px', () => {
+    const tlo = tloSzkieletu([{ width: '10rem' }, { width: '72px' }], false)
+    expect(warstwy(tlo)).toHaveLength(2 + 1)
+    expect(tlo).toContain(`/ 36px ${WYSOKOSCI.wiersz}px repeat-y`)
+    expect(tlo).toContain('var(--outline-gray-1)')
+    expect(tlo).not.toMatch(/#[0-9a-f]{3,6}\b/i)
+  })
+
+  it('kolumny zaczynaja sie jak w siatce wiersza: px-2, pole wyboru 14 px, gap 16 px', () => {
+    const bez = tloSzkieletu([{ width: '10rem' }, { width: '72px' }], false)
+    // kolumna 1: 8 px; kolumna 2: 8 + 10rem + 16
+    expect(bez).toContain('calc(8px + 0rem + 0rem) 0 / 7rem')
+    expect(bez).toContain('calc(24px + 10rem + 0px) 0 / 36px')
+    const z = tloSzkieletu([{ width: '10rem' }], true)
+    expect(z).toContain('calc(38px + 0rem + 0rem) 0 / 7rem')
+  })
+
+  it('pasek ma 50 do 70% szerokosci kolumny', () => {
+    const tlo = tloSzkieletu([{ width: '100px' }, { width: '100px' }], false)
+    expect(tlo).toContain('calc(8px + 0rem + 0px) 0 / 70px')
+    expect(tlo).toContain('calc(124px + 0rem + 0px) 0 / 50px')
+  })
+
+  it('kolumna wyrownana do prawej albo srodka: pasek przy tresci komorki', () => {
+    const tlo = tloSzkieletu([{ width: '100px', align: 'right' }, { width: '100px', align: 'center' }], false)
+    expect(tlo).toContain('calc(8px + 0rem + 30px) 0 / 70px')
+    expect(tlo).toContain('calc(124px + 0rem + 25px) 0 / 50px')
+  })
+
+  it('kolumna bez stalej szerokosci (fr) konczy paski, kreska zostaje', () => {
+    const tlo = tloSzkieletu([{ width: '5rem' }, { width: 2 }, { width: '5rem' }], false)
+    expect(warstwy(tlo)).toHaveLength(1 + 1)
+    expect(tloSzkieletu([], false)).toContain('var(--outline-gray-1)')
   })
 })
