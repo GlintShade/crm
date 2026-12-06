@@ -197,8 +197,15 @@ export function useGrupowanieListy({
   }
 
   // wiersze dla strony: `parsuj` zamienia surowe wiersze na komorki (parseRows)
-  function wiersze(parsuj) {
-    return wierszeGrup(grupyZbudowane.value, parsuj, { przelacz, wiecej })
+  // `kolumny`: zmiana kolumn widoku unieważnia pamiec sparsowanych wierszy wszystkich grup
+  let pamiec = new WeakMap()
+  let ostatnieKolumny
+  function wiersze(parsuj, kolumny) {
+    if (kolumny !== ostatnieKolumny) {
+      ostatnieKolumny = kolumny
+      pamiec = new WeakMap()
+    }
+    return wierszeGrup(grupyZbudowane.value, parsuj, { przelacz, wiecej }, pamiec)
   }
 
   // "Anuluj" zmian nazwanego widoku: wracamy do stanu zapisanego w widoku.

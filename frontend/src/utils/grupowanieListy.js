@@ -123,10 +123,12 @@ export function powiekszStrone(strony, klucz, rozmiar) {
  * Laczy grupy z serwera (`{klucz, etykieta, licznik, pusta}`) ze stanem i danymi
  * wierszy (`dane[klucz] = {wiersze, wczytuje}`). Zwinieta grupa nie niesie wierszy.
  */
+const PUSTE = [] // jedna tablica dla grup bez wierszy: stabilna tozsamosc dla pamieci
+
 export function zbudujGrupy(grupy, stan, dane, rodzaj = 'select') {
   return (grupy || []).map((g) => {
     const zwinieta = czyZwinieta(stan, g.klucz)
-    const wiersze = zwinieta ? [] : dane?.[g.klucz]?.wiersze || []
+    const wiersze = zwinieta ? PUSTE : dane?.[g.klucz]?.wiersze || PUSTE
     return {
       klucz: g.klucz,
       etykieta: g.etykieta,
@@ -145,7 +147,13 @@ export function zbudujGrupy(grupy, stan, dane, rodzaj = 'select') {
  * Wiersze dla ListRows/frappe-ui ListView: obiekty z `group`/`rows` plus dane
  * naglowka. `parsuj` przeksztalca surowe wiersze na komorki strony (parseRows).
  */
-export function wierszeGrup(zbudowane, parsuj, akcje = {}) {
+export function wierszeGrup(zbudowane, parsuj, akcje = {}, pamiec = new WeakMap()) {
+  // `pamiec` (surowa tablica wierszy -> sparsowane): grupa bez nowej odpowiedzi zachowuje
+  // tozsamosc `rows`, wiec ListRows jej nie rysuje ponownie. Nowa pamiec = nowe kolumny.
+  const sparsowane = (wiersze) => {
+    if (!pamiec.has(wiersze)) pamiec.set(wiersze, parsuj(wiersze))
+    return pamiec.get(wiersze)
+  }
   return zbudowane.map((g) => ({
     group: PREFIKS_GRUPY + g.klucz,
     klucz: g.klucz,
@@ -157,7 +165,7 @@ export function wierszeGrup(zbudowane, parsuj, akcje = {}) {
     loading: g.wczytuje,
     hasMore: g.maWiecej,
     loaded: g.wiersze.length,
-    rows: parsuj(g.wiersze),
+    rows: sparsowane(g.wiersze),
     onToggle: () => akcje.przelacz?.(g.klucz),
     onMore: () => akcje.wiecej?.(g.klucz),
   }))

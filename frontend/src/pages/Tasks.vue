@@ -311,7 +311,10 @@ const rows = computed(() => {
   }
 
   if (grupowanie.value?.aktywne.value) {
-    return grupowanie.value.wiersze((r) => parseRows(r, tasks.value.data.columns))
+    return grupowanie.value.wiersze(
+      (r) => parseRows(r, tasks.value.data.columns),
+      tasks.value.data.columns,
+    )
   }
 
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
