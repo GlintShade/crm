@@ -378,9 +378,11 @@ import {
   call,
   FeatherIcon,
   usePageMeta,
+  frappeRequest,
 } from 'frappe-ui'
 import { computed, ref, onMounted, watch, h, markRaw } from 'vue'
 import { przytnijZapisanaListe } from '@/utils/przytnijListe'
+import { najnowszeWygrywa } from '@/utils/najnowszeZapytanie'
 import { useRouter, useRoute } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
 import { isMobileView } from '@/composables/settings'
@@ -671,6 +673,9 @@ list.value = createResource({
   url: 'crm.api.doc.get_data',
   params: getParams(),
   cache: [props.doctype, route.query.view, route.params.viewType],
+  // ops#436: nowy filtr w trakcie wczytywania przerywa stare zapytanie; jego
+  // odpowiedz nigdy nie trafia do listy, wiec zawsze wygrywa najnowszy filtr.
+  resourceFetcher: najnowszeWygrywa(frappeRequest),
   onSuccess(data) {
     stopPrzycinanie?.()
     // VOLTEO (issue #100): patrz komentarz w getParams() -- sama typWidokuDoZapisu()
@@ -756,8 +761,9 @@ const grupowanie = useGrupowanieListy({
   },
 })
 
+// ops#436: bez pomijania w trakcie wczytywania: najnowsze parametry wygrywaja
+// (resourceFetcher wyzej), te same parametry w toku nie sla drugiego zapytania.
 function reload() {
-  if (isLoading.value) return
   list.value.params = getParams()
   list.value.reload()
 }
