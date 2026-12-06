@@ -12,7 +12,7 @@
       />
       <Button
         variant="ghost"
-        :label="__('Comment')"
+        :label="doctype === 'CRM Lead' ? __('Notatka') : __('Comment')"
         :class="[
           showCommentBox ? '!bg-surface-gray-4 hover:!bg-surface-gray-3' : '',
         ]"
@@ -78,6 +78,7 @@
       :editable="showCommentBox"
       :doctype="doctype"
       :placeholder="__('@John, can you please check this?')"
+      :submitLabel="doctype === 'CRM Lead' ? __('Dodaj notatkę') : null"
     />
   </div>
 </template>

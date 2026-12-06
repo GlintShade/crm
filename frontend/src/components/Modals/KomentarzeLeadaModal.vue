@@ -33,7 +33,11 @@
           </div>
           <template v-else>
             <div v-for="activity in comments" :key="activity.name">
-              <CommentArea :activity="activity" @reload="reloadComments" />
+              <CommentArea
+                :activity="activity"
+                :rzeczownikWpisu="__('notatkę')"
+                @reload="reloadComments"
+              />
             </div>
           </template>
         </div>
@@ -45,7 +49,9 @@
             v-model:attachments="newCommentAttachments"
             :editable="true"
             :doctype="doctype"
-            :placeholder="__('@Jan, czy możesz to sprawdzić?')"
+            :placeholder="__('Napisz notatkę, @ oznacza osobę')"
+            :submitLabel="__('Dodaj notatkę')"
+            :discardLabel="__('Anuluj')"
             :submitButtonProps="{
               variant: 'solid',
               onClick: postComment,

@@ -66,6 +66,7 @@
             <CommentArea
               class="mb-4"
               :activity="comment"
+              :rzeczownikWpisu="doctype === 'CRM Lead' ? __('notatkę') : ''"
               @reload="all_activities.reload()"
             />
           </div>
@@ -193,6 +194,7 @@
           >
             <CommentArea
               :activity="activity"
+              :rzeczownikWpisu="doctype === 'CRM Lead' ? __('notatkę') : ''"
               @reload="all_activities.reload()"
             />
           </div>
