@@ -137,7 +137,7 @@
                 <!-- eslint-disable-next-line vue/no-v-html -->
                 <div
                   v-if="editMode && !opisEdycja"
-                  class="prose-sm max-h-[11rem] min-h-[3rem] max-w-none overflow-y-auto rounded-lg border border-outline-gray-2 px-3 py-2"
+                  class="prose-f text-ink-gray-8 max-h-[11rem] min-h-[3rem] max-w-none overflow-y-auto rounded-lg border border-outline-gray-2 px-3 py-2"
                   data-testid="zadanie-opis-odczyt"
                   v-html="sanitizeHTML(doc.description || '')"
                 />
@@ -146,7 +146,7 @@
                   ref="opisEditor"
                   :content="doc.description"
                   :editor-class="[
-                    'prose-sm max-w-none min-h-[7rem] max-h-[11rem] overflow-y-auto rounded-b-lg border border-t-0 border-outline-gray-2 bg-surface-white px-3 py-2',
+                    'prose-sm max-w-none min-h-[7rem] max-h-[11rem] overflow-y-auto rounded-b-lg border border-t-0 border-outline-gray-2 bg-surface-base px-3 py-2',
                   ]"
                   :fixed-menu="opisPrzyciski"
                   :mentions="mentionsKonfig"
