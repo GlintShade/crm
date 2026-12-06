@@ -54,6 +54,7 @@
       :rows="rows"
       doctype="CRM Lead"
       :rowClass="klasaWierszaLeada"
+      wirtualne
     >
       <ListRowItem :item="item" :align="column.align" class="overflow-hidden">
         <template #prefix>
