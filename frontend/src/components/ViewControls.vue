@@ -154,6 +154,11 @@
             ? 'min-w-0 overflow-hidden rounded border border-outline-gray-2'
             : 'm-1 min-w-36'
         "
+        :style="
+          dwaWierszeAktywne && filter.fieldtype == 'Check'
+            ? { gridColumn: 'span 2' }
+            : null
+        "
       >
         <QuickFilterField
           class="w-full"
@@ -1212,7 +1217,11 @@ const przyciskiSpanDwaWiersze = computed(
 // to zabezpieczenie na wypadek n == 0 (np. `quickFilters` jeszcze się
 // ładuje): grupa przycisków sama potrzebuje co najmniej S kolumn.
 const liczbaKolumnDwaWiersze = computed(() => {
-  const n = quickFilterList.value.length
+  // ops#439: pole Check zajmuje 2 komorki (span 2 w szablonie), inaczej etykieta "Wymaga uwagi" sie ucina.
+  const n = quickFilterList.value.reduce(
+    (suma, f) => suma + (f.fieldtype == 'Check' ? 2 : 1),
+    0,
+  )
   const s = przyciskiSpanDwaWiersze.value
   return Math.max(s, Math.ceil((n + s) / 2))
 })
