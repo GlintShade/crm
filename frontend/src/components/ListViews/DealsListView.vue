@@ -3,15 +3,7 @@
     :class="$attrs.class"
     :columns="columns"
     :rows="rows"
-    :options="{
-      getRowRoute: dealRoute,
-      selectable: canSelectRows,
-      showTooltip: options.showTooltip,
-      resizeColumn: options.resizeColumn,
-      rowHeight: options.rowHeight,
-      selectionText: (n) =>
-        n === 1 ? __('Zaznaczono 1 wiersz') : __('Zaznaczono {0} wierszy', [n]),
-    }"
+    :options="listOptions"
     row-key="name"
     @update:selections="(selections) => emit('selectionsChanged', selections)"
   >
@@ -693,4 +685,19 @@ defineExpose({
     () => listBulkActionsRef.value?.customListActions,
   ),
 })
+
+function selectionText(n) {
+  return n === 1
+    ? __('Zaznaczono 1 wiersz')
+    : __('Zaznaczono {0} wierszy', [n])
+}
+
+const listOptions = computed(() => ({
+  getRowRoute: dealRoute,
+  selectable: canSelectRows.value,
+  showTooltip: props.options.showTooltip,
+  resizeColumn: props.options.resizeColumn,
+  rowHeight: props.options.rowHeight,
+  selectionText,
+}))
 </script>

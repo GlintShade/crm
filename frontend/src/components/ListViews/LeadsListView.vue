@@ -3,13 +3,7 @@
     :class="$attrs.class"
     :columns="columns"
     :rows="rows"
-    :options="{
-      selectable: canSelectRows,
-      showTooltip: options.showTooltip,
-      resizeColumn: options.resizeColumn,
-      selectionText: (n) =>
-        n === 1 ? __('Zaznaczono 1 wiersz') : __('Zaznaczono {0} wierszy', [n]),
-    }"
+    :options="listOptions"
     row-key="name"
     @update:selections="(selections) => emit('selectionsChanged', selections)"
   >
@@ -338,7 +332,7 @@ function naglowekWyrownany(column) {
 }
 import { useRoute, useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   rows: { type: Array, required: true },
   columns: { type: Array, required: true },
   options: {
@@ -526,6 +520,19 @@ defineExpose({
     () => listBulkActionsRef.value?.customListActions,
   ),
 })
+
+function selectionText(n) {
+  return n === 1
+    ? __('Zaznaczono 1 wiersz')
+    : __('Zaznaczono {0} wierszy', [n])
+}
+
+const listOptions = computed(() => ({
+  selectable: canSelectRows.value,
+  showTooltip: props.options.showTooltip,
+  resizeColumn: props.options.resizeColumn,
+  selectionText,
+}))
 </script>
 
 <style scoped>
