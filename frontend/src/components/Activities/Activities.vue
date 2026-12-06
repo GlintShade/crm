@@ -7,6 +7,7 @@
     :tabs="tabs"
     :title="title"
     :doc="doc"
+    :doctype="doctype"
     :whatsappBox="whatsappBox"
     :modalRef="modalRef"
   />

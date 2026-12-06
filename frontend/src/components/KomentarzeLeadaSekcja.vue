@@ -175,7 +175,7 @@ async function dodaj() {
     await przeladuj()
     zglosZmianeKomentarzy(props.doctype, props.docname)
   } catch (err) {
-    toast.error(err?.messages?.[0] || __('Nie udało się dodać komentarza'))
+    toast.error(err?.messages?.[0] || __('Nie udało się dodać notatki'))
   } finally {
     wysylanie.value = false
   }

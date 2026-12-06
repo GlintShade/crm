@@ -35,7 +35,7 @@
         <div
           v-else-if="column.label === 'Komentarze'"
           class="flex items-center text-ink-gray-5"
-          :title="__('Komentarze')"
+          :title="__('Notatki')"
         >
           <CommentIcon class="h-4 w-4" />
         </div>

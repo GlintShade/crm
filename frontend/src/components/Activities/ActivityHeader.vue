@@ -90,6 +90,7 @@ const props = defineProps({
   tabs: { type: Array, default: () => [] },
   title: { type: String, default: '' },
   doc: { type: Object, default: () => ({}) },
+  doctype: { type: String, default: '' },
   modalRef: { type: Object, default: () => ({}) },
   whatsappBox: { type: Object, default: () => ({}) },
 })
@@ -103,6 +104,8 @@ const showWhatsappTemplates = defineModel('showWhatsappTemplates', {
 const showFilesUploader = defineModel('showFilesUploader', { type: Boolean })
 const emailBox = defineModel('emailBox', { type: Object, default: () => ({}) })
 
+const czyLead = computed(() => props.doctype === 'CRM Lead')
+
 const defaultActions = computed(() => {
   let actions = [
     {
@@ -112,7 +115,8 @@ const defaultActions = computed(() => {
     },
     {
       icon: h(CommentIcon, { class: 'h-4 w-4' }),
-      label: __('Comment'),
+      // VOLTEO (ops#442): na leadzie jedyny strumien to komentarze, nazwane "Notatka".
+      label: czyLead.value ? __('Notatka') : __('Comment'),
       onClick: () => (emailBox.value.showComment = true),
     },
     {
@@ -130,6 +134,7 @@ const defaultActions = computed(() => {
       icon: h(NoteIcon, { class: 'h-4 w-4' }),
       label: __('Note'),
       onClick: () => props.modalRef.showNote(),
+      condition: () => !czyLead.value,
     },
     {
       icon: h(TaskIcon, { class: 'h-4 w-4' }),

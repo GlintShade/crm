@@ -12,7 +12,7 @@
       <div class="bg-surface-elevation-1 px-4 pb-6 pt-5 sm:px-6">
         <div class="mb-5 flex items-center justify-between">
           <h3 class="text-3xl-semibold leading-6 text-ink-gray-9">
-            {{ __('Komentarze') }}
+            {{ __('Notatki') }}
           </h3>
           <Button
             icon="lucide-x"
@@ -29,7 +29,7 @@
             {{ __('Ładowanie…') }}
           </div>
           <div v-else-if="!comments.length" class="text-sm text-ink-gray-5">
-            {{ __('Brak komentarzy.') }}
+            {{ __('Brak notatek.') }}
           </div>
           <template v-else>
             <div v-for="activity in comments" :key="activity.name">
@@ -160,7 +160,7 @@ async function postComment() {
     zglosZmianeKomentarzy(props.doctype, props.docname)
     emit('commentAdded', { docname: props.docname, count: comments.value.length })
   } catch (err) {
-    toast.error(err?.messages?.[0] || __('Nie udało się dodać komentarza'))
+    toast.error(err?.messages?.[0] || __('Nie udało się dodać notatki'))
   } finally {
     posting.value = false
   }

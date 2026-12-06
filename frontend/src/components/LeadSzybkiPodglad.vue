@@ -391,8 +391,8 @@ const liczbaKomentarzy = ref(null)
 
 const komentarzeLabel = computed(() =>
   liczbaKomentarzy.value === null
-    ? __('Komentarze')
-    : __('Komentarze ({0})', [liczbaKomentarzy.value]),
+    ? __('Notatki')
+    : __('Notatki ({0})', [liczbaKomentarzy.value]),
 )
 
 function onCommentAdded({ count }) {
