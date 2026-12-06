@@ -3,7 +3,7 @@
 // Liczniki: jedno `get_group_counts` po CALYM wyniku listy; wiersze: osobne
 // `get_data` z parametrem `grupa` dla kazdej rozwinietej grupy (wspolne filtry
 // listy, wiec liczniki i wiersze nie rozjezdzaja sie).
-import { call, toast } from 'frappe-ui'
+import { call, frappeRequest, toast } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   ODMOWA_LIMIT,
@@ -41,6 +41,13 @@ export function useGrupowanieListy({
   const strony = ref({})
   const dane = reactive({})
   let generacja = 0
+  // ops#436: nowa generacja przerywa trwajace zapytania o wiersze grup
+  let przerwij = new AbortController()
+  function nowaGeneracja() {
+    przerwij.abort()
+    przerwij = new AbortController()
+    return ++generacja
+  }
   let ostatniRozmiar = null
 
   const rozmiar = computed(() => list.value?.data?.page_length_count || 20)
@@ -85,16 +92,21 @@ export function useGrupowanieListy({
   async function wczytajGrupe(klucz) {
     const pole = stan.value.pole
     const gen = generacja
+    const signal = przerwij.signal
     dane[klucz] = { ...dane[klucz], wczytuje: true }
     await wKolejce(async () => {
       if (gen !== generacja) return
       const dlugosc = dlugoscStrony(strony.value, klucz, rozmiar.value)
       try {
-        const wynik = await call('crm.api.doc.get_data', {
-          ...list.value.params,
-          page_length: dlugosc,
-          page_length_count: dlugosc,
-          grupa: { pole, klucz },
+        const wynik = await frappeRequest({
+          url: 'crm.api.doc.get_data',
+          params: {
+            ...list.value.params,
+            page_length: dlugosc,
+            page_length_count: dlugosc,
+            grupa: { pole, klucz },
+          },
+          signal,
         })
         if (gen !== generacja) return
         dane[klucz] = { wiersze: wynik?.data || [], wczytuje: false }
@@ -108,7 +120,7 @@ export function useGrupowanieListy({
 
   async function odswiez() {
     if (!stan.value.pole || !widokListy.value || !list.value?.params) return
-    const gen = ++generacja
+    const gen = nowaGeneracja()
     const rozmiarTeraz = rozmiar.value
     if (ostatniRozmiar !== null && ostatniRozmiar !== rozmiarTeraz) {
       strony.value = {}
@@ -159,7 +171,7 @@ export function useGrupowanieListy({
     stan.value = nowy
     zapisz(nowy, { lekka })
     if (przeladuj) {
-      generacja++
+      nowaGeneracja()
       Object.keys(dane).forEach((k) => delete dane[k])
       grupy.value = null
       odmowa.value = null

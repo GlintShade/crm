@@ -41,3 +41,37 @@ export function elementyListy(rows, pogrupowane) {
     ]
   })
 }
+
+// ops#436: rysowanie wierszy porcjami (ListRows.vue). Jedna porcja miesci sie w
+// budzecie czasu, po niej przegladarka obsluguje klikniecia i rysuje klatke.
+export const BUDZET_PORCJI_MS = 30
+
+/** Liczba wierszy w porcji przy zmierzonym koszcie jednego wiersza (ms). */
+export function ilePorcja(msNaWiersz, budzet = BUDZET_PORCJI_MS) {
+  return Math.max(1, Math.floor(budzet / Math.max(msNaWiersz, 0.5)))
+}
+
+/**
+ * Wiersze z `widoczne` ({ v, e } wirtualizatora), ktorych nie narysowano jeszcze
+ * z aktualnymi danymi (`przyjete`: klucz -> wiersz). Kolejnosc: od pierwszego
+ * elementu w oknie przewijania (`przesuniecie` px) w dol, potem zapas nad oknem.
+ */
+export function doDorysowania(widoczne, przesuniecie, przyjete) {
+  const start = Math.max(0, widoczne.findIndex((x) => x.v.end > przesuniecie))
+  return [...widoczne.slice(start), ...widoczne.slice(0, start).reverse()]
+    .map((x) => x.e)
+    .filter((e) => e.typ === 'wiersz' && przyjete.get(e.key) !== e.row)
+}
+
+/** Oddaje sterowanie przegladarce: scheduler.yield(), MessageChannel albo setTimeout 0. */
+export function oddajSterowanie() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield()
+  if (typeof MessageChannel !== 'undefined') {
+    return new Promise((ok) => {
+      const kanal = new MessageChannel()
+      kanal.port1.onmessage = () => ok()
+      kanal.port2.postMessage(null)
+    })
+  }
+  return new Promise((ok) => setTimeout(ok, 0))
+}
