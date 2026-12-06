@@ -21,10 +21,15 @@
       />
     </template>
   </LayoutHeader>
-  <WidokiLeadowPasek tryb="filtry" :viewControls="viewControls" />
+  <WidokiLeadowPasek
+    v-show="!filtryMapyUkryte"
+    tryb="filtry"
+    :viewControls="viewControls"
+  />
   <!-- VOLTEO (ops#318): w widoku Kalendarz pasek filtrów listy jest ukryty
-       (v-show, nie v-if: ref viewControls zasila ViewBreadcrumbs). -->
-  <div v-show="route.params.viewType != 'kalendarz'">
+       (v-show, nie v-if: ref viewControls zasila ViewBreadcrumbs). Na mapie
+       użytkownik może go zwinąć (uwaga Jana 2026-12-06). -->
+  <div v-show="route.params.viewType != 'kalendarz' && !filtryMapyUkryte">
     <ViewControls
       ref="viewControls"
       v-model="leads"
@@ -261,6 +266,7 @@
   </div>
   <MapaLeadow
     v-else-if="route.params.viewType == 'mapa'"
+    v-model:filtryZwiniete="mapaFiltryZwiniete"
     :list="leads"
     @ustawFiltr="(f) => viewControls.updateFilter(f)"
   />
@@ -339,6 +345,7 @@ import { rozbijTagi } from '@/utils/tagiProduktow'
 import { useOnboarding, useTelemetry } from 'frappe-ui/frappe'
 import { Avatar, Tooltip, Dropdown, dayjsLocal } from 'frappe-ui'
 import { useRoute } from 'vue-router'
+import { useStorage } from '@vueuse/core'
 import { ref, computed, reactive, h, watch } from 'vue'
 import PigulkaKategorii from '@/components/PigulkaKategorii.vue'
 import { useKategoriaFiltr } from '@/composables/useKategoriaFiltr'
@@ -354,6 +361,12 @@ const { capture } = useTelemetry()
 const { showModal } = useDoctypeModal()
 
 const route = useRoute()
+
+// Zwiniety pasek filtrow w widoku mapy (uwaga Jana 2026-12-06), pamietany w przegladarce.
+const mapaFiltryZwiniete = useStorage('leady-mapa-filtry-zwiniete', false)
+const filtryMapyUkryte = computed(
+  () => route.params.viewType == 'mapa' && mapaFiltryZwiniete.value,
+)
 
 const leadsListView = ref(null)
 const showLeadModal = ref(false)

@@ -41,7 +41,7 @@
     <!-- Filtry (wyłącznie chipy widoczności statusów, lokalne dla mapy - patrz
          docstring wyżej dlaczego pola Handlowiec/Miasto zniknęły stąd). -->
     <div
-      class="flex flex-wrap items-center gap-3 border-b border-outline-gray-2 px-4 py-3"
+      class="flex flex-wrap items-center gap-3 border-b border-outline-gray-2 px-4 py-2"
     >
       <div class="flex flex-wrap items-center gap-1.5">
         <button
@@ -137,9 +137,34 @@
         </template>
       </Popover>
 
-      <div class="ml-auto shrink-0 text-sm text-ink-gray-5">
-        {{ __('{0} z {1} leadów z lokalizacją', [leadyPrzefiltrowane.length, stan.leady.length]) }}
+      <!-- Legenda kategorii handlowców (ops#393), tylko dla ról z dostępem;
+           od uwagi Jana 2026-12-06 w tym samym pasku co chipy statusów. -->
+      <div
+        v-if="kategorieWidoczne"
+        class="flex flex-wrap items-center gap-3 text-sm"
+        data-testid="mapa-legenda-kategorii"
+      >
+        <div v-for="k in KATEGORIE" :key="k" class="flex items-center gap-1.5">
+          <span
+            class="h-2 w-2 shrink-0 rounded-full border"
+            :style="{
+              backgroundColor: kolorKategorii(k).wypelnienie,
+              borderColor: kolorKategorii(k).obwodka,
+            }"
+          />
+          <span class="text-ink-gray-7">{{ k }}</span>
+        </div>
       </div>
+
+      <!-- Zwijanie paska filtrów listy (stan w Leads.vue, uwaga Jana 2026-12-06). -->
+      <Button
+        class="ml-auto shrink-0"
+        variant="ghost"
+        :label="filtryZwiniete ? __('Rozwiń filtry') : __('Zwiń filtry')"
+        :iconRight="filtryZwiniete ? 'chevron-down' : 'chevron-up'"
+        data-testid="mapa-zwin-filtry"
+        @click="emit('update:filtryZwiniete', !filtryZwiniete)"
+      />
     </div>
 
     <!-- Legenda kolorowania wg Handlowca/CC (issue #101). Tryb Status ma już
@@ -160,23 +185,6 @@
         />
         <span class="text-ink-gray-7">{{ etykietaLegendy(wpis.klucz) }}</span>
         <span class="text-ink-gray-4">({{ wpis.liczba }})</span>
-      </div>
-    </div>
-
-    <!-- Legenda kategorii handlowców (ops#393), tylko dla ról z dostępem. -->
-    <div
-      v-if="kategorieWidoczne"
-      class="flex flex-wrap items-center gap-3 border-b border-outline-gray-2 px-4 py-2 text-sm"
-    >
-      <div v-for="k in KATEGORIE" :key="k" class="flex items-center gap-1.5">
-        <span
-          class="h-2 w-2 shrink-0 rounded-full border"
-          :style="{
-            backgroundColor: kolorKategorii(k).wypelnienie,
-            borderColor: kolorKategorii(k).obwodka,
-          }"
-        />
-        <span class="text-ink-gray-7">{{ k }}</span>
       </div>
     </div>
 
@@ -277,7 +285,7 @@ import {
   createResource,
   dayjsLocal,
 } from 'frappe-ui'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { dodajPodzialke } from '@/utils/mapaPodzialka'
 
@@ -285,13 +293,21 @@ const props = defineProps({
   // Zasób ViewControls (crm.api.doc.get_data) - patrz docstring pliku. Ten
   // komponent czyta z niego wyłącznie .params.filters/.params.default_filters.
   list: { type: Object, required: true },
+  // Pasek filtrów listy nad mapą zwinięty (v-model:filtryZwiniete z Leads.vue).
+  filtryZwiniete: { type: Boolean, default: false },
 })
 
 // Nie wołany w tej iteracji (chipy statusów to lokalny przełącznik
 // widoczności, patrz komentarz przy wylaczoneStatusy niżej) - zdefiniowany,
 // żeby nasłuch @ustawFiltr w Leads.vue miał do czego się podpiąć w
 // przyszłej iteracji, bez kolejnej zmiany kontraktu tego komponentu.
-const emit = defineEmits(['ustawFiltr'])
+const emit = defineEmits(['ustawFiltr', 'update:filtryZwiniete'])
+
+// Zwiniecie/rozwiniecie paska zmienia wysokosc kontenera mapy; Leaflet sam tego nie widzi.
+watch(
+  () => props.filtryZwiniete,
+  () => nextTick(() => mapInstance?.invalidateSize()),
+)
 
 const mapId = `mapa-leadow-${Math.random().toString(36).slice(2)}`
 
