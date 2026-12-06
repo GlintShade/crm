@@ -367,6 +367,7 @@ import { etykietaMoje } from '@/utils/etykietaMoje'
 import { opcjeEtapu } from '@/utils/etapFiltr'
 import { OPERATOR_W_DNIU, czesciZakresuDat } from '@/utils/filtrDaty'
 import {
+  budujPoleFiltra,
   czyPustyWarunekWielokrotny,
   czyWielokrotnyWybor,
   domyslnaWartoscFiltra,
@@ -1086,27 +1087,6 @@ function getDefaultOperator(field) {
 
 function getSelectOptions(options) {
   return options.split('\n')
-}
-
-// Issue #218: wydzielone z setfilter/updateFilter/zbudujWarunek (dotychczas
-// trzy identyczne literały), żeby dodanie `volteo_wartosci` (konfiguracja
-// pola z wartościami z serwera, patrz crm.api.doc._dolacz_wartosci_serwera_
-// lead) nie wymagało powtórzenia w trzech miejscach. Bez tego pole takie
-// jak „Powiat” straciłoby tę flagę w chwili dodania/zmiany filtra (ten
-// literał budował `field` od zera, tylko z czterech wymienionych kluczy) i
-// getValueControl pokazałby na chwilę zwykłe pole tekstowe zamiast
-// checkboxów -- dokładnie do następnego odtworzenia stanu z
-// `list.value.params.filters` przez convertFilters, które DALEJ bierze
-// pełny wpis z `filterableFields.data` (patrz jej komentarz), nie z tego
-// obiektu.
-function budujPoleFiltra(data) {
-  return {
-    label: data.label,
-    fieldname: data.fieldname,
-    fieldtype: data.fieldtype,
-    options: data.options,
-    ...(data.volteo_wartosci ? { volteo_wartosci: data.volteo_wartosci } : {}),
-  }
 }
 
 function setfilter(data) {

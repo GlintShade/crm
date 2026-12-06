@@ -1,4 +1,5 @@
 import {
+  budujPoleFiltra,
   czyPustyWarunekWielokrotny,
   czyWielokrotnyWybor,
   domyslnaWartoscFiltra,
@@ -6,7 +7,7 @@ import {
   parsujWartoscWielokrotna,
   scalOpcjeZZaznaczonymi,
 } from './filtrWielokrotny'
-import { OPERATOR_TAGOW } from './tagiProduktow'
+import { OPERATOR_TAGOW, czyPoleTagow } from './tagiProduktow'
 
 describe('parsujWartoscWielokrotna', () => {
   it('tablica stringów → ta sama tablica, przycięta', () => {
@@ -373,5 +374,41 @@ describe('czyPustyWarunekWielokrotny', () => {
         czyPustyWarunekWielokrotny(OPERATOR_TAGOW, { ma: ['PV'], nie_ma: ['AUDYT'] }),
       ).toBe(false)
     })
+  })
+})
+
+// ops#444: pole tagów spoza stałej listy nazw ("Źródło", custom_import_source)
+// rozpoznaje się WYŁĄCZNIE po fladze `volteo_tagi` z serwera, więc obiekt pola
+// wiersza filtra musi ją przenieść.
+describe('budujPoleFiltra', () => {
+  const zrodlo = {
+    label: 'Źródło',
+    fieldname: 'custom_import_source',
+    fieldtype: 'Data',
+    options: 'Facebook\nStrona',
+    volteo_tagi: 1,
+    nadmiarowe: 'x',
+  }
+
+  it('pole z volteo_tagi: zostaje polem tagów, operator in, wartość []', () => {
+    const pole = budujPoleFiltra(zrodlo)
+    expect(pole).toEqual({
+      label: 'Źródło',
+      fieldname: 'custom_import_source',
+      fieldtype: 'Data',
+      options: 'Facebook\nStrona',
+      volteo_tagi: 1,
+    })
+    expect(czyPoleTagow(pole)).toBe(true)
+    expect(domyslnyOperatorWielokrotny(pole)).toBe('in')
+    expect(domyslnaWartoscFiltra(pole, 'in')).toEqual([])
+  })
+
+  it('przenosi volteo_wartosci, zwykłe pole bez dodatkowych kluczy', () => {
+    expect(budujPoleFiltra({ label: 'Powiat', fieldname: 'custom_powiat', fieldtype: 'Data', volteo_wartosci: 1 }))
+      .toEqual({ label: 'Powiat', fieldname: 'custom_powiat', fieldtype: 'Data', options: undefined, volteo_wartosci: 1 })
+    const zwykle = budujPoleFiltra({ label: 'Telefon', fieldname: 'mobile_no', fieldtype: 'Data' })
+    expect(zwykle).toEqual({ label: 'Telefon', fieldname: 'mobile_no', fieldtype: 'Data', options: undefined })
+    expect(czyPoleTagow(zwykle)).toBe(false)
   })
 })

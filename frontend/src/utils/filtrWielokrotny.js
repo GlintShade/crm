@@ -244,3 +244,24 @@ export function czyPustyWarunekWielokrotny(operator, value) {
   if (!['in', 'not in'].includes(operator)) return false
   return parsujWartoscWielokrotna(value).length === 0
 }
+
+/**
+ * Obiekt `field` wiersza filtra (Filter.vue: dodanie filtra, zmiana pola w
+ * wierszu, warunek w grupie). Issue #218: przenosi `volteo_wartosci` (pole z
+ * wartościami z serwera, np. „Powiat”); ops#444: przenosi `volteo_tagi`, bo
+ * pole tagów spoza stałej listy nazw (`custom_import_source`, „Źródło”)
+ * rozpoznaje się w `czyPoleTagow` tylko po tej fladze. Bez niej wiersz
+ * dostawał operatory i pole tekstowe zwykłego pola Data aż do odtworzenia
+ * stanu przez `convertFilters`, które bierze pełny wpis z
+ * `get_filterable_fields`.
+ */
+export function budujPoleFiltra(data) {
+  return {
+    label: data.label,
+    fieldname: data.fieldname,
+    fieldtype: data.fieldtype,
+    options: data.options,
+    ...(data.volteo_wartosci ? { volteo_wartosci: data.volteo_wartosci } : {}),
+    ...(data.volteo_tagi ? { volteo_tagi: data.volteo_tagi } : {}),
+  }
+}
