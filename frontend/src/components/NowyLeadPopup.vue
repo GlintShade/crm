@@ -45,14 +45,6 @@
           size="md"
           :label="zasadyDotacjiBadge(o.zasady).etykieta"
         />
-        <Badge
-          v-for="t in rozbijTagi(o.produkt_reklamy)"
-          :key="'r-' + t"
-          variant="subtle"
-          theme="orange"
-          size="sm"
-          :label="t"
-        />
         <Badge v-if="o.region" :label="o.region" variant="subtle">
           <template #prefix><LucideMapPin class="size-3" /></template>
         </Badge>
@@ -82,7 +74,6 @@ import LucideMapPin from '~icons/lucide/map-pin'
 import { Badge, Button } from 'frappe-ui'
 import { globalStore } from '@/stores/global'
 import { notificationsStore, visible } from '@/stores/notifications'
-import { rozbijTagi } from '@/utils/tagiProduktow'
 import { zasadyDotacjiBadge } from '@/utils/zasadyDotacji'
 import { dodaj, usun, widoczne, ukryte } from '@/utils/nowyLead'
 import { ref, onMounted, onBeforeUnmount } from 'vue'

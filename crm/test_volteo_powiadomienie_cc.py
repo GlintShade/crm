@@ -16,11 +16,11 @@ class TestOkienko(unittest.TestCase):
 	def test_pv_me_stare(self):
 		o = zbuduj_okienko("L1", self._l(custom_posiadane_produkty="PV+ME", custom_zasady_dotacji="Stare zasady", custom_kampania_fb="Gorzów 12.2026"))
 		self.assertEqual((o["produkty"], o["zasady"]), (["PV", "ME"], "Stare zasady"))
-		self.assertEqual((o["imie"], o["telefon"], o["region"], o["produkt_reklamy"]), ("Jan Kowalski", "500", "Gorzów 12.2026", ""))
+		self.assertEqual((o["imie"], o["telefon"], o["region"]), ("Jan Kowalski", "500", "Gorzów 12.2026"))
 
-	def test_pv_produkt_reklamy(self):
-		o = zbuduj_okienko("L1", self._l(custom_posiadane_produkty="PV", custom_zasady_dotacji="Nowe zasady", custom_produkt_procesu="Pompa"))
-		self.assertEqual((o["produkty"], o["zasady"], o["produkt_reklamy"]), (["PV"], "Nowe zasady", "Pompa"))
+	def test_pv_nowe(self):
+		o = zbuduj_okienko("L1", self._l(custom_posiadane_produkty="PV", custom_zasady_dotacji="Nowe zasady"))
+		self.assertEqual((o["produkty"], o["zasady"]), (["PV"], "Nowe zasady"))
 
 	def test_me_bez_zasad_i_brak_pv(self):
 		o = zbuduj_okienko("L", self._l(custom_posiadane_produkty="ME", custom_zasady_dotacji="Nowe zasady"))

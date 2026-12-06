@@ -17,7 +17,6 @@ POLA = (
 	"mobile_no",
 	"custom_posiadane_produkty",
 	"custom_zasady_dotacji",
-	"custom_produkt_procesu",
 	"custom_kampania_fb",
 )
 

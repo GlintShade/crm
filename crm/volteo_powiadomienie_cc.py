@@ -38,7 +38,6 @@ def zbuduj_okienko(nazwa: str, lead: dict) -> dict:
 		"produkty": produkty,
 		# zasady rozliczeń tylko przy PV; frontend rysuje je przez utils/zasadyDotacji.js
 		"zasady": (lead.get("custom_zasady_dotacji") or "") if "PV" in {t.upper() for t in produkty} else "",
-		"produkt_reklamy": lead.get("custom_produkt_procesu") or "",
 		"region": lead.get("custom_kampania_fb") or "",
 	}
 
