@@ -4,13 +4,7 @@
     :class="$attrs.class"
     :columns="columns"
     :rows="rows"
-    :options="{
-      selectable: true,
-      showTooltip: true,
-      resizeColumn: true,
-      selectionText: (n) =>
-        n === 1 ? __('Zaznaczono 1 wiersz') : __('Zaznaczono {0} wierszy', [n]),
-    }"
+    :options="listOptions"
     row-key="reference_docname"
     @update:selections="(selections) => emit('selectionsChanged', selections)"
   >
@@ -60,7 +54,7 @@
 <script setup>
 import ListRows from '@/components/ListViews/ListRows.vue'
 import { ListView, ListHeader, ListHeaderItem, ListRowItem } from 'frappe-ui'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 
 defineProps({
   rows: { type: Array, required: true },
@@ -137,4 +131,17 @@ const viewLinkedDoc = (doc) => {
 const getDoctypeName = (doctype) => {
   return doctype.replace(/^(CRM|FCRM)\s*/, '')
 }
+
+function selectionText(n) {
+  return n === 1
+    ? __('Zaznaczono 1 wiersz')
+    : __('Zaznaczono {0} wierszy', [n])
+}
+
+const listOptions = computed(() => ({
+  selectable: true,
+  showTooltip: true,
+  resizeColumn: true,
+  selectionText,
+}))
 </script>

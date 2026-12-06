@@ -253,6 +253,115 @@ index 846acc0..38b36b4 100644
              </Button>
              <Button
                icon="lucide-x"
+diff --git a/node_modules/frappe-ui/src/components/ListView/ListView.vue b/node_modules/frappe-ui/src/components/ListView/ListView.vue
+index 95cbb14..ba64b55 100644
+--- a/node_modules/frappe-ui/src/components/ListView/ListView.vue
++++ b/node_modules/frappe-ui/src/components/ListView/ListView.vue
+@@ -78,29 +78,28 @@ watch(activeRow, (value) => {
+   emit('update:active-row', value)
+ })
+ 
+-let _options = computed(() => {
+-  function defaultTrue(value) {
+-    return value === undefined ? true : value
+-  }
+-
+-  function defaultFalse(value) {
+-    return value === undefined ? false : value
+-  }
+-
+-  return {
+-    getRowRoute: props.options.getRowRoute || null,
+-    onRowClick: props.options.onRowClick || null,
+-    showTooltip: defaultTrue(props.options.showTooltip),
+-    selectionText:
+-      props.options.selectionText ||
+-      ((val) => (val === 1 ? '1 row selected' : `${val} rows selected`)),
+-    enableActive: defaultFalse(props.options.enableActive),
+-    selectable: defaultTrue(props.options.selectable),
+-    resizeColumn: defaultFalse(props.options.resizeColumn),
+-    rowHeight: props.options.rowHeight || 40,
+-    emptyState: props.options.emptyState,
+-  }
+-})
++// One computed per field: a new props.options object with equal values wakes nobody.
++const _opt = (get) => computed(() => get(props.options))
++const _defaultSelectionText = (val) =>
++  val === 1 ? '1 row selected' : `${val} rows selected`
++const _optionFields = {
++  getRowRoute: _opt((o) => o.getRowRoute || null),
++  onRowClick: _opt((o) => o.onRowClick || null),
++  showTooltip: _opt((o) => (o.showTooltip === undefined ? true : o.showTooltip)),
++  selectionText: _opt((o) => o.selectionText || _defaultSelectionText),
++  enableActive: _opt((o) => (o.enableActive === undefined ? false : o.enableActive)),
++  selectable: _opt((o) => (o.selectable === undefined ? true : o.selectable)),
++  resizeColumn: _opt((o) => (o.resizeColumn === undefined ? false : o.resizeColumn)),
++  rowHeight: _opt((o) => o.rowHeight || 40),
++  emptyState: _opt((o) => o.emptyState),
++}
++const _options = {}
++for (const k in _optionFields) {
++  Object.defineProperty(_options, k, {
++    get: () => _optionFields[k].value,
++    enumerable: true,
++  })
++}
+ 
+ const allRowsSelected = computed(() => {
+   if (!props.rows.length) return false
+@@ -115,7 +114,7 @@ const allRowsSelected = computed(() => {
+ })
+ 
+ const selectable = computed(() => {
+-  return _options.value.selectable
++  return _options.selectable
+ })
+ 
+ let showGroupedRows = computed(() => {
+@@ -152,20 +151,31 @@ function toggleAllRows(select) {
+   })
+ }
+ 
++// Stable object with live getters: Vue tracks the single field a consumer reads.
++// Wrapped in a never-recomputing computed so consumers keep reading list.value.X.
++const _list = {
++  get rowKey() {
++    return props.rowKey
++  },
++  get rows() {
++    return props.rows
++  },
++  get columns() {
++    return props.columns
++  },
++  options: _options,
++  selections: selections,
++  activeRow: activeRow,
++  get allRowsSelected() {
++    return allRowsSelected.value
++  },
++  slots: slots,
++  toggleRow,
++  toggleAllRows,
++}
+ provide(
+   'list',
+-  computed(() => ({
+-    rowKey: props.rowKey,
+-    rows: props.rows,
+-    columns: props.columns,
+-    options: _options.value,
+-    selections: selections,
+-    activeRow: activeRow,
+-    allRowsSelected: allRowsSelected.value,
+-    slots: slots,
+-    toggleRow,
+-    toggleAllRows,
+-  })),
++  computed(() => _list),
+ )
+ 
+ defineExpose({
 diff --git a/node_modules/frappe-ui/src/components/Menu/MenuRenderContentAsChild.vue b/node_modules/frappe-ui/src/components/Menu/MenuRenderContentAsChild.vue
 index aab0324..a9d96d9 100644
 --- a/node_modules/frappe-ui/src/components/Menu/MenuRenderContentAsChild.vue

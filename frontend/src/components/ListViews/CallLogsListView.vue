@@ -2,14 +2,7 @@
   <ListView
     :columns="columns"
     :rows="rows"
-    :options="{
-      onRowClick: (row) => emit('showCallLog', row.name),
-      selectable: options.selectable,
-      showTooltip: options.showTooltip,
-      resizeColumn: options.resizeColumn,
-      selectionText: (n) =>
-        n === 1 ? __('Zaznaczono 1 wiersz') : __('Zaznaczono {0} wierszy', [n]),
-    }"
+    :options="listOptions"
     row-key="name"
     v-bind="$attrs"
     @update:selections="(selections) => emit('selectionsChanged', selections)"
@@ -201,7 +194,7 @@ import {
 import { sessionStore } from '@/stores/session'
 import { ref, computed, watch } from 'vue'
 
-defineProps({
+const props = defineProps({
   rows: { type: Array, required: true },
   columns: { type: Array, required: true },
   options: {
@@ -260,4 +253,18 @@ defineExpose({
     () => listBulkActionsRef.value?.customListActions,
   ),
 })
+
+function selectionText(n) {
+  return n === 1
+    ? __('Zaznaczono 1 wiersz')
+    : __('Zaznaczono {0} wierszy', [n])
+}
+
+const listOptions = computed(() => ({
+  onRowClick: (row) => emit('showCallLog', row.name),
+  selectable: props.options.selectable,
+  showTooltip: props.options.showTooltip,
+  resizeColumn: props.options.resizeColumn,
+  selectionText,
+}))
 </script>
