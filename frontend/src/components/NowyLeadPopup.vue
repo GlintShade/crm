@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="stos.length"
+    v-if="stos.length && !visible"
     class="pointer-events-none absolute z-30 flex w-[320px] flex-col gap-2"
     :style="{ left: 'calc(100% + 8px)', top: top + 'px' }"
   >
@@ -15,7 +15,7 @@
           {{ __('Nowy lead z Facebooka') }}
         </span>
         <div class="flex-1" />
-        <span class="text-sm text-ink-gray-5">{{ __('teraz') }}</span>
+        <span class="text-sm text-ink-gray-5">{{ o.kiedy.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) }}</span>
         <button
           class="text-ink-gray-5 hover:text-ink-gray-8"
           :aria-label="__('Zamknij')"
@@ -59,7 +59,7 @@ import LucidePhone from '~icons/lucide/phone'
 import LucideMapPin from '~icons/lucide/map-pin'
 import { Badge, Button } from 'frappe-ui'
 import { globalStore } from '@/stores/global'
-import { notificationsStore } from '@/stores/notifications'
+import { notificationsStore, visible } from '@/stores/notifications'
 import { dodaj, usun, widoczne, ukryte } from '@/utils/nowyLead'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
@@ -103,7 +103,7 @@ function sygnal() {
 
 function onNowyLead(okienko) {
   ustawGore()
-  stos.value = dodaj(stos.value, okienko)
+  stos.value = dodaj(stos.value, { ...okienko, kiedy: new Date() })
   sygnal()
 }
 
