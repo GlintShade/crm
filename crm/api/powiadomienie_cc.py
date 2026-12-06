@@ -53,7 +53,8 @@ def powiadom_cc(lead: str) -> None:
 				"reference_doctype": "CRM Lead",
 				"reference_name": lead,
 			}
-			if not frappe.db.exists("CRM Notification", wiersz):
+			istnieje = {"to_user": user, "type": "Lead", "notification_type_doc": lead, "read": 0}
+			if not frappe.db.exists("CRM Notification", istnieje):
 				frappe.get_doc(wiersz).insert(ignore_permissions=True)
 			frappe.publish_realtime("volteo_nowy_lead", message=okienko, user=user, after_commit=True)
 			frappe.db.commit()
