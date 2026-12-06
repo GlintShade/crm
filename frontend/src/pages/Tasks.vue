@@ -54,7 +54,7 @@
         {{ __(zakladka.etykieta) }}
       </button>
     </div>
-    <!-- ops#411: dwa szybkie filtry rol. Oba wlaczone = suma (jeden filtr serwera). -->
+    <!-- ops#411, ops#443: trzy szybkie filtry rol. Kilka wlaczonych = suma (jeden filtr serwera). -->
     <div class="ml-3 inline-flex shrink-0 items-center gap-1.5">
       <button
         v-for="rola in ROLE_ZADAN"
@@ -403,10 +403,12 @@ const aktywnaZakladka = computed(() =>
   zakladkaZFiltra(tasks.value?.params?.filters?.status),
 )
 
-// Szybkie filtry rol (ops#411): "Moje (odpowiedzialny)" i "Do mojej wiadomosci".
+// Szybkie filtry rol (ops#411, ops#443): "Moje (odpowiedzialny)", "Do mojej
+// wiadomosci" i "Utworzone przeze mnie".
 const ROLE_ZADAN = [
   { klucz: 'moje', etykieta: 'Moje (odpowiedzialny)' },
   { klucz: 'dw', etykieta: 'Do mojej wiadomości' },
+  { klucz: 'utworzone', etykieta: 'Utworzone przeze mnie' },
 ]
 const stanRolUzytkownika = computed(() =>
   stanRol(tasks.value?.params?.filters, session.user),

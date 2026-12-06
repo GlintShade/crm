@@ -184,7 +184,11 @@ export function tekstDoWiadomosci(nazwiska) {
   return reszta > 0 ? `${poczatek} +${reszta}` : poczatek
 }
 
-const KLUCZE_ROL = ['assigned_to', '_dw', '_rola_ja']
+// ops#443: trzeci przycisk `utworzone` (`owner = ja`). Kolejnosc ROLE jest stala
+// i taka sama jak `ROLE_JA` w crm/volteo_zadania_lista.py.
+const ROLE = ['moje', 'dw', 'utworzone']
+const POLE_ROLI = { moje: 'assigned_to', dw: '_dw', utworzone: 'owner' }
+const KLUCZE_ROL = [...Object.values(POLE_ROLI), '_rola_ja']
 
 function czyMoje(wartosc, ja) {
   if (wartosc === ja) return true
@@ -199,38 +203,45 @@ function czyMoje(wartosc, ja) {
 }
 
 /**
- * Stan dwoch szybkich filtrow rol z filtrow listy: `moje` (jestem osoba
- * odpowiedzialna) i `dw` (jestem w "Do wiadomosci"). Suma obu to jeden filtr
- * serwera `_rola_ja`, wiec tez zapala oba przyciski.
+ * Stan trzech szybkich filtrow rol z filtrow listy: `moje` (jestem osoba
+ * odpowiedzialna), `dw` (jestem w "Do wiadomosci") i `utworzone` (jestem
+ * autorem, `owner`). Suma kilku to jeden filtr serwera `_rola_ja` z lista
+ * kluczy po przecinku ("moje,utworzone"); stary znacznik `1` z zapisanych
+ * widokow to "moje" i "dw".
  *
  * @param {object} filtry biezace filtry listy
  * @param {string} ja login biezacego uzytkownika
- * @returns {{moje: boolean, dw: boolean}}
+ * @returns {{moje: boolean, dw: boolean, utworzone: boolean}}
  */
 export function stanRol(filtry, ja) {
   const f = filtry || {}
-  if (!ja) return { moje: false, dw: false }
-  if (f._rola_ja) return { moje: true, dw: true }
-  return { moje: czyMoje(f.assigned_to, ja), dw: czyMoje(f._dw, ja) }
+  const suma = f._rola_ja
+  let wlaczone
+  if (!ja) wlaczone = []
+  else if (suma === 1 || suma === '1' || suma === true) wlaczone = ['moje', 'dw']
+  else if (typeof suma === 'string' && suma) wlaczone = suma.split(',').map((k) => k.trim())
+  else wlaczone = ROLE.filter((k) => czyMoje(f[POLE_ROLI[k]], ja))
+  return Object.fromEntries(ROLE.map((k) => [k, wlaczone.includes(k)]))
 }
 
 /**
- * NOWY obiekt filtrow z filtrami rol ustawionymi wg `moje` i `dw` (inne filtry
- * zostaja). Tylko "moje": `assigned_to = ja`; tylko "dw": `_dw = ja`; oba: jeden
- * filtr `_rola_ja` (serwer bierze biezacego uzytkownika z sesji, wartosc `1`
- * jest tylko znacznikiem), bo suma "albo" nie da sie zapisac jako dwa filtry
- * laczone "i". Zadne: bez filtrow rol. Nie mutuje argumentu.
+ * NOWY obiekt filtrow z filtrami rol ustawionymi wg `stan` (inne filtry
+ * zostaja). Jeden wlaczony przycisk: zwykly filtr (`assigned_to`, `_dw` albo
+ * `owner` = ja). Kilka: jeden filtr `_rola_ja` z kluczami po przecinku w stalej
+ * kolejnosci (serwer bierze uzytkownika z sesji, wartosc niesie tylko role),
+ * bo suma "albo" nie da sie zapisac jako filtry laczone "i". Zadne: bez
+ * filtrow rol. Nie mutuje argumentu.
  *
  * @param {object} filtry biezace filtry listy
  * @param {string} ja login biezacego uzytkownika
- * @param {{moje: boolean, dw: boolean}} stan zadany stan przyciskow
+ * @param {{moje?: boolean, dw?: boolean, utworzone?: boolean}} stan zadany stan przyciskow
  * @returns {object}
  */
-export function filtryDlaRol(filtry, ja, { moje, dw }) {
+export function filtryDlaRol(filtry, ja, stan) {
   const kopia = { ...(filtry || {}) }
   KLUCZE_ROL.forEach((k) => delete kopia[k])
-  if (moje && dw) kopia._rola_ja = 1
-  else if (moje) kopia.assigned_to = ja
-  else if (dw) kopia._dw = ja
+  const wlaczone = ROLE.filter((k) => stan?.[k])
+  if (wlaczone.length > 1) kopia._rola_ja = wlaczone.join(',')
+  else if (wlaczone.length === 1) kopia[POLE_ROLI[wlaczone[0]]] = ja
   return kopia
 }

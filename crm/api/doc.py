@@ -63,6 +63,7 @@ from crm.volteo_zadania_lista import (
 	klient_zadania,
 	nazwy_powiazan,
 	polacz_filtr_name,
+	role_z_filtra,
 	tekst_filtra_klienta,
 	uklad_paska_z_klientem,
 )
@@ -696,15 +697,22 @@ def _rozwin_filtr_klienta(doctype: str, filters: dict) -> dict:
 	if dw is not None:
 		rodzaj, uzytkownicy = dw
 		_zastosuj_nazwy_zadan(wynik, rodzaj, _nazwy_zadan_dw(uzytkownicy), "po „Do wiadomości”")
-	if wynik.pop(KLUCZ_ROLA_JA, None):
-		# Zawsze biezacy uzytkownik sesji, nigdy wartosc od klienta: unia
-		# "assigned_to = ja" i "jestem w Do wiadomosci" to warunek ALBO, ktorego
-		# dwa AND-owane filtry nie wyraza, wiec serwer wylicza zbior nazw.
+	role = role_z_filtra(wynik.pop(KLUCZ_ROLA_JA, None))
+	if role:
+		# Zawsze biezacy uzytkownik sesji, nigdy wartosc od klienta (ta niesie
+		# tylko wlaczone role, ops#443): unia "assigned_to = ja", "jestem w Do
+		# wiadomosci" i "owner = ja" to warunek ALBO, ktorego AND-owane filtry
+		# nie wyraza, wiec serwer wylicza zbior nazw.
 		ja = frappe.session.user
-		nazwy = frappe.get_all(
-			DOCTYPE_ZADANIA, filters={"assigned_to": ja}, pluck="name", limit_page_length=LIMIT_ZADAN
-		)
-		_zastosuj_nazwy_zadan(wynik, "in", [*nazwy, *_nazwy_zadan_dw([ja])], "„Moje”")
+		nazwy: list = []
+		for rola, pole in (("moje", "assigned_to"), ("utworzone", "owner")):
+			if rola in role:
+				nazwy += frappe.get_all(
+					DOCTYPE_ZADANIA, filters={pole: ja}, pluck="name", limit_page_length=LIMIT_ZADAN
+				)
+		if "dw" in role:
+			nazwy += _nazwy_zadan_dw([ja])
+		_zastosuj_nazwy_zadan(wynik, "in", nazwy, "„Moje”")
 	return wynik
 
 

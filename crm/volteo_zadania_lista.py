@@ -121,11 +121,26 @@ def uklad_paska_z_klientem(uklad: list, doctype: str) -> list:
 # ops#411: osoby "Do wiadomosci" na liscie Zadan. Oba klucze to pseudo-pola (nie
 # DocFieldy): `_dw` to kolumna (lista nazw uzytkownikow doklejana po zapytaniu) i
 # filtr (rozwijany na `name in/not in [...]`); `_rola_ja` to sam filtr, suma
-# "jestem osoba odpowiedzialna ALBO jestem na liscie Do wiadomosci".
+# wlaczonych rol (ops#443: odpowiedzialny ALBO Do wiadomosci ALBO autor), patrz `role_z_filtra`.
 DOCTYPE_DW = "Volteo Zadanie DW"
 KLUCZ_DW = "_dw"
 KLUCZ_ROLA_JA = "_rola_ja"
 KLUCZE_PSEUDO_FILTRA = (KLUCZ_KLIENTA, KLUCZ_DW, KLUCZ_ROLA_JA)
+
+# ops#443: przyciski rol w stalej kolejnosci; `utworzone` to `owner = ja`.
+ROLE_JA = ("moje", "dw", "utworzone")
+
+
+def role_z_filtra(wartosc: object) -> tuple[str, ...]:
+	"""Wlaczone role z wartosci `_rola_ja`: stary znacznik `1` (zapisane widoki) to
+	("moje", "dw"); tekst to lista kluczy po przecinku, nieznane klucze pomijane.
+	Kolejnosc zawsze wg `ROLE_JA`. Kazdy inny ksztalt daje pusta krotke (filtr znika)."""
+	if wartosc is True or (type(wartosc) is int and wartosc == 1) or wartosc == "1":
+		return ("moje", "dw")
+	if not isinstance(wartosc, str):
+		return ()
+	podane = {k.strip() for k in wartosc.split(",")}
+	return tuple(k for k in ROLE_JA if k in podane)
 
 
 def filtr_dw(wartosc: object) -> tuple[str, list[str]] | None:

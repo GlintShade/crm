@@ -8,6 +8,7 @@ from crm.volteo_zadania_lista import (
 	klient_zadania,
 	nazwy_powiazan,
 	polacz_filtr_name,
+	role_z_filtra,
 	tekst_filtra_klienta,
 	uklad_paska_z_klientem,
 	zawez_nazwy_zadan,
@@ -202,6 +203,28 @@ class TestDoWiadomosciFiltr(unittest.TestCase):
 		nazwy, zbior = [3, 4], {3}
 		polacz_filtr_name(("in", zbior), "in", nazwy)
 		self.assertEqual((nazwy, zbior), ([3, 4], {3}))
+
+
+class TestRoleZFiltra(unittest.TestCase):
+	"""ops#443: wartosc `_rola_ja` niesie wlaczone przyciski rol."""
+
+	def test_stary_znacznik_to_moje_i_dw(self: "TestRoleZFiltra") -> None:
+		for wartosc in (1, "1", True):
+			self.assertEqual(role_z_filtra(wartosc), ("moje", "dw"), wartosc)
+
+	def test_lista_kluczy_w_stalej_kolejnosci(self: "TestRoleZFiltra") -> None:
+		self.assertEqual(role_z_filtra("moje,dw"), ("moje", "dw"))
+		self.assertEqual(role_z_filtra("utworzone,moje"), ("moje", "utworzone"))
+		self.assertEqual(role_z_filtra(" dw , utworzone "), ("dw", "utworzone"))
+		self.assertEqual(role_z_filtra("moje,dw,utworzone"), ("moje", "dw", "utworzone"))
+		self.assertEqual(role_z_filtra("utworzone"), ("utworzone",))
+
+	def test_nieznane_klucze_pomijane(self: "TestRoleZFiltra") -> None:
+		self.assertEqual(role_z_filtra("moje,admin,owner"), ("moje",))
+
+	def test_pusty_zbior(self: "TestRoleZFiltra") -> None:
+		for wartosc in (None, "", 0, False, "x,y", ["=", 1], {"a": 1}, 2):
+			self.assertEqual(role_z_filtra(wartosc), (), wartosc)
 
 
 if __name__ == "__main__":

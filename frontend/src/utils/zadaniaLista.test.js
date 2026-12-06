@@ -212,37 +212,59 @@ describe('tekstDoWiadomosci', () => {
   })
 })
 
-describe('filtry rol (Moje / Do mojej wiadomosci)', () => {
+describe('filtry rol (Moje / Do mojej wiadomosci / Utworzone przeze mnie)', () => {
   const JA = 'ja@x.pl'
+  const NIC = { moje: false, dw: false, utworzone: false }
+  // ops#443: wszystkie 7 niepustych kombinacji trzech przyciskow i ich filtr.
+  const KOMBINACJE = [
+    [{ moje: true }, { assigned_to: JA }],
+    [{ dw: true }, { _dw: JA }],
+    [{ utworzone: true }, { owner: JA }],
+    [{ moje: true, dw: true }, { _rola_ja: 'moje,dw' }],
+    [{ moje: true, utworzone: true }, { _rola_ja: 'moje,utworzone' }],
+    [{ dw: true, utworzone: true }, { _rola_ja: 'dw,utworzone' }],
+    [{ moje: true, dw: true, utworzone: true }, { _rola_ja: 'moje,dw,utworzone' }],
+  ]
 
   it('stan z pustych filtrow', () => {
-    expect(stanRol({}, JA)).toEqual({ moje: false, dw: false })
-    expect(stanRol(undefined, JA)).toEqual({ moje: false, dw: false })
-    expect(stanRol({ assigned_to: JA }, '')).toEqual({ moje: false, dw: false })
+    expect(stanRol({}, JA)).toEqual(NIC)
+    expect(stanRol(undefined, JA)).toEqual(NIC)
+    expect(stanRol({ assigned_to: JA }, '')).toEqual(NIC)
+    expect(stanRol({ _rola_ja: 'moje,dw' }, '')).toEqual(NIC)
   })
 
   it('stan z pojedynczych filtrow', () => {
-    expect(stanRol({ assigned_to: JA }, JA)).toEqual({ moje: true, dw: false })
-    expect(stanRol({ _dw: JA }, JA)).toEqual({ moje: false, dw: true })
     expect(stanRol({ _dw: ['in', [JA]] }, JA).dw).toBe(true)
+    expect(stanRol({ owner: ['=', JA] }, JA).utworzone).toBe(true)
     expect(stanRol({ assigned_to: 'inny@x.pl' }, JA).moje).toBe(false)
+    expect(stanRol({ owner: 'inny@x.pl' }, JA).utworzone).toBe(false)
   })
 
-  it('suma zapala oba przyciski', () => {
-    expect(stanRol({ _rola_ja: 1 }, JA)).toEqual({ moje: true, dw: true })
+  it.each(KOMBINACJE)('kombinacja %o daje filtr %o i wraca do tego stanu', (stan, filtr) => {
+    const pelny = { ...NIC, ...stan }
+    expect(filtryDlaRol({}, JA, pelny)).toEqual(filtr)
+    expect(stanRol(filtr, JA)).toEqual(pelny)
   })
 
-  it('ustawia dokladnie jeden filtr serwera na kombinacje', () => {
-    expect(filtryDlaRol({}, JA, { moje: true, dw: false })).toEqual({ assigned_to: JA })
-    expect(filtryDlaRol({}, JA, { moje: false, dw: true })).toEqual({ _dw: JA })
-    expect(filtryDlaRol({}, JA, { moje: true, dw: true })).toEqual({ _rola_ja: 1 })
-    expect(filtryDlaRol({ _rola_ja: 1, _dw: JA }, JA, { moje: false, dw: false })).toEqual({})
+  it('stary znacznik _rola_ja = 1 to Moje i Do mojej wiadomosci', () => {
+    const stary = { moje: true, dw: true, utworzone: false }
+    expect(stanRol({ _rola_ja: 1 }, JA)).toEqual(stary)
+    expect(stanRol({ _rola_ja: '1' }, JA)).toEqual(stary)
+    expect(stanRol({ _rola_ja: true }, JA)).toEqual(stary)
+  })
+
+  it('nieznane klucze w sumie sa pomijane', () => {
+    expect(stanRol({ _rola_ja: 'utworzone, admin' }, JA)).toEqual({ ...NIC, utworzone: true })
+  })
+
+  it('zadne: usuwa wszystkie filtry rol', () => {
+    expect(filtryDlaRol({ _rola_ja: 1, _dw: JA, owner: JA, assigned_to: JA }, JA, NIC)).toEqual({})
   })
 
   it('zachowuje inne filtry i nie mutuje argumentu', () => {
-    const wejscie = { status: 'Done', assigned_to: JA }
-    const wynik = filtryDlaRol(wejscie, JA, { moje: false, dw: true })
-    expect(wynik).toEqual({ status: 'Done', _dw: JA })
-    expect(wejscie).toEqual({ status: 'Done', assigned_to: JA })
+    const wejscie = { status: 'Done', _rola_ja: 'moje,dw' }
+    const wynik = filtryDlaRol(wejscie, JA, { ...NIC, utworzone: true })
+    expect(wynik).toEqual({ status: 'Done', owner: JA })
+    expect(wejscie).toEqual({ status: 'Done', _rola_ja: 'moje,dw' })
   })
 })
