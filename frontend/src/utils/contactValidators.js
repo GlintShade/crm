@@ -87,9 +87,15 @@ export function validateEmail(v) {
   return null
 }
 
-/** Digits-only phone number, with a leading "48" country code stripped when present as an 11-digit string. */
+/** Phone in canonical form: 9 digits for Polish numbers (a leading "48" is stripped from 11 digits), "+" and digits for foreign numbers written with a "+" or "00" prefix (E.164, 8 to 15 digits with the country code). */
 export function normalizePhone(v) {
-  const digitsOnly = String(v ?? '').replace(/\D/g, '')
+  const raw = String(v ?? '').trim()
+  const digitsOnly = raw.replace(/\D/g, '')
+  if (/^(\+|00)/.test(raw)) {
+    const national = raw.startsWith('+') ? digitsOnly : digitsOnly.slice(2)
+    if (!national.startsWith('48')) return `+${national}`
+    return national.length === 11 ? national.slice(2) : national
+  }
   if (digitsOnly.length === 11 && digitsOnly.startsWith('48')) {
     return digitsOnly.slice(2)
   }
@@ -99,8 +105,11 @@ export function normalizePhone(v) {
 export function validatePhone(v) {
   if (isBlank(v)) return null
   const value = normalizePhone(v)
-  if (value.length !== 9) return 'Numer telefonu musi zawierać 9 cyfr.'
-  return null
+  if (value.startsWith('+')) {
+    const len = value.length - 1
+    if (len >= 8 && len <= 15) return null
+  } else if (value.length === 9) return null
+  return 'Podaj 9 cyfr albo numer zagraniczny z prefiksem kraju, np. +49 ...'
 }
 
 /** Format a valid 9-digit phone number as "+48 XXX XXX XXX"; returns the input unchanged (stringified) when it isn't exactly 9 digits, so partial/invalid input is never mangled. */

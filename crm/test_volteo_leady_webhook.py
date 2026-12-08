@@ -288,6 +288,16 @@ class TestOdrzucenia(unittest.TestCase):
 			zbuduj_leada_z_webhooka(ladunek(telefon="12345"), DZIS)
 		self.assertIn("12345", ctx.exception.powod)
 
+	def test_zagraniczny_telefon_przyjety(self):
+		wynik = zbuduj_leada_z_webhooka(ladunek(telefon="+447392824402"), DZIS)
+		self.assertEqual(wynik["mobile_no"], "+447392824402")
+
+	def test_tekst_testowy_meta_odrzucony(self):
+		with self.assertRaises(LadunekOdrzucony):
+			zbuduj_leada_z_webhooka(
+				ladunek(telefon="<test lead: dummy data for numer_telefonu>"), DZIS
+			)
+
 	def test_brak_klucza_telefon(self):
 		with self.assertRaises(LadunekOdrzucony):
 			zbuduj_leada_z_webhooka({"facebook_lead_id": "1"}, DZIS)
