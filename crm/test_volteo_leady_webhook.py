@@ -380,6 +380,8 @@ class TestSlownikOdpowiedzi(unittest.TestCase):
 	def test_wszystkie_odpowiedzi_system(self):
 		opisy = {"Stare zasady": "stare zasady", "Nowe zasady": "nowe zasady (net-billing)"}
 		for klucz, (wartosc, _etykieta) in ODPOWIEDZI_SYSTEM_ROZLICZEN.items():
+			if not wartosc:  # "nie_mam_fotowoltaiki": osobny test
+				continue
 			with self.subTest(klucz=klucz):
 				w = zbuduj_leada_z_webhooka(
 					ladunek(posiada_pv="tak,_bez_magazynu", system_rozliczen=klucz), DZIS
@@ -405,6 +407,20 @@ class TestSlownikOdpowiedzi(unittest.TestCase):
 		self.assertNotIn("custom_zasady_dotacji", w)
 		self.assertIn("Nie ma PV", uwagi(w))
 		self.assertIn("System rozliczeń (klient bez PV): stare zasady", uwagi(w))
+
+	def test_bez_pv_odpowiedz_nie_mam_fotowoltaiki(self):
+		for pv in ("nie_mam_jeszcze", "nie_mam_jeszcze_fotowoltaiki"):
+			w = zbuduj_leada_z_webhooka(ladunek(posiada_pv=pv, system_rozliczen="nie_mam_fotowoltaiki"), DZIS)
+			self.assertNotIn("custom_zasady_dotacji", w, pv)
+			self.assertIn("System rozliczeń (klient bez PV): Nie mam fotowoltaiki", uwagi(w), pv)
+			self.assertNotIn("nie_mam_fotowoltaiki", w["custom_uwagi_import"], pv)
+
+	def test_pv_z_odpowiedzia_nie_mam_fotowoltaiki(self):
+		w = zbuduj_leada_z_webhooka(
+			ladunek(posiada_pv="tak,_bez_magazynu", system_rozliczen="nie_mam_fotowoltaiki"), DZIS
+		)
+		self.assertFalse(w.get("custom_zasady_dotacji"))
+		self.assertIn("System rozliczeń: Nie mam fotowoltaiki", uwagi(w))
 
 	def test_brak_odpowiedzi_o_pv(self):
 		w = zbuduj_leada_z_webhooka(

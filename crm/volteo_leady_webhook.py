@@ -265,6 +265,7 @@ ODPOWIEDZI_POSIADA_PV: dict[str, tuple[str, str]] = {
 ODPOWIEDZI_SYSTEM_ROZLICZEN: dict[str, tuple[str, str]] = {
 	"stare_zasady": ("Stare zasady", "Stare zasady"),
 	"nowe_zasady_(net-billing)": ("Nowe zasady", "Nowe zasady (net-billing)"),
+	"nie_mam_fotowoltaiki": ("", "Nie mam fotowoltaiki"),
 }
 
 
