@@ -428,11 +428,11 @@ def normalizuj_telefon(surowy: str) -> str | None:
 	if not ma_plus and same_cyfry.startswith("00"):
 		miedzynarodowy = True
 		same_cyfry = same_cyfry[2:]
-	if same_cyfry.startswith("48"):
-		if len(same_cyfry) != 11:
-			return None
+	if same_cyfry.startswith("48") and len(same_cyfry) == 11:
 		return f"+{same_cyfry}"
 	if miedzynarodowy:
+		if same_cyfry.startswith("48"):
+			return None
 		# E.164: 8 do 15 cyfr razem z kodem kraju
 		return f"+{same_cyfry}" if 8 <= len(same_cyfry) <= 15 else None
 	if len(same_cyfry) == 9:

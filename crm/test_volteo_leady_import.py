@@ -63,6 +63,8 @@ class TestNormalizujTelefon(unittest.TestCase):
 	def test_zagraniczne_prefiks_00(self: "TestNormalizujTelefon") -> None:
 		self.assertEqual(normalizuj_telefon("0044 7392 824402"), "+447392824402")
 		self.assertEqual(normalizuj_telefon("0048604932720"), "+48604932720")
+		self.assertEqual(normalizuj_telefon("481234567"), "+48481234567")
+		self.assertIsNone(normalizuj_telefon("+481234567"))
 
 	def test_zagraniczne_dlugosc_i_smieci(self: "TestNormalizujTelefon") -> None:
 		self.assertIsNone(normalizuj_telefon("+4177960"))

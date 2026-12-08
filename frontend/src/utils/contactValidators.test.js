@@ -7,6 +7,7 @@ describe('validatePhone', () => {
     expect(validatePhone('+48 604 932 720')).toBeNull()
     expect(validatePhone('0048604932720')).toBeNull()
     expect(validatePhone('')).toBeNull()
+    expect(validatePhone('481234567')).toBeNull()
   })
   it('accepts foreign numbers with + or 00', () => {
     expect(validatePhone('+41 77 960 06 72')).toBeNull()
