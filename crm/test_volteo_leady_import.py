@@ -54,6 +54,25 @@ class TestNormalizujTelefon(unittest.TestCase):
 	def test_e4_myslniki_z_prefiksem_48(self: "TestNormalizujTelefon") -> None:
 		self.assertEqual(normalizuj_telefon("+48-604-932-720"), "+48604932720")
 
+	def test_zagraniczne_plus(self: "TestNormalizujTelefon") -> None:
+		self.assertEqual(normalizuj_telefon("+41779600672"), "+41779600672")
+		self.assertEqual(normalizuj_telefon("+41 77 960 06 72"), "+41779600672")
+		self.assertEqual(normalizuj_telefon("+447392824402"), "+447392824402")
+		self.assertEqual(normalizuj_telefon("+34612345678"), "+34612345678")
+
+	def test_zagraniczne_prefiks_00(self: "TestNormalizujTelefon") -> None:
+		self.assertEqual(normalizuj_telefon("0044 7392 824402"), "+447392824402")
+		self.assertEqual(normalizuj_telefon("0048604932720"), "+48604932720")
+		self.assertEqual(normalizuj_telefon("481234567"), "+48481234567")
+		self.assertIsNone(normalizuj_telefon("+481234567"))
+
+	def test_zagraniczne_dlugosc_i_smieci(self: "TestNormalizujTelefon") -> None:
+		self.assertIsNone(normalizuj_telefon("+4177960"))
+		self.assertIsNone(normalizuj_telefon("+4177960067212345"))
+		self.assertIsNone(normalizuj_telefon("+4860493272"))
+		self.assertIsNone(normalizuj_telefon("+41abc"))
+		self.assertIsNone(normalizuj_telefon("<test lead: dummy data for numer_telefonu>"))
+
 	def test_f_odrzuca_za_krotki(self: "TestNormalizujTelefon") -> None:
 		self.assertIsNone(normalizuj_telefon("12345"))
 

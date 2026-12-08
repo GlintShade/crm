@@ -389,7 +389,12 @@ def _tekst_albo_puste(wartosc: str | None) -> str:
 
 
 def normalizuj_telefon(surowy: str) -> str | None:
-	"""Normalizuje numer telefonu do formatu `+48XXXXXXXXX`.
+	"""Normalizuje numer telefonu do formatu `+48XXXXXXXXX` albo `+<kraj><cyfry>`.
+
+	Numer międzynarodowy z prefiksem `+` albo `00` i kodem kraju innym niż 48
+	(8 do 15 cyfr z kodem kraju, E.164) zwraca jako `+` i same cyfry, np.
+	`0044 7392 824402` daje `+447392824402`. Gołe cyfry bez `+`/`00` o innej
+	długości niż 9 (albo 11 z prefiksem 48) nadal odpadają.
 
 	Akceptuje cztery formaty spotykane w źródłowym arkuszu: `48XXXXXXXXX`,
 	`+48XXXXXXXXX`, gołe 9 cyfr (opcjonalnie z odstępami, myślnikami albo
@@ -419,13 +424,20 @@ def normalizuj_telefon(surowy: str) -> str | None:
 	same_cyfry = oczyszczony[1:] if ma_plus else oczyszczony
 	if not same_cyfry.isdigit():
 		return None
+	miedzynarodowy = ma_plus
+	if not ma_plus and same_cyfry.startswith("00"):
+		miedzynarodowy = True
+		same_cyfry = same_cyfry[2:]
 	if same_cyfry.startswith("48") and len(same_cyfry) == 11:
-		numer_9_cyfr = same_cyfry[2:]
-	elif len(same_cyfry) == 9:
-		numer_9_cyfr = same_cyfry
-	else:
-		return None
-	return f"+48{numer_9_cyfr}"
+		return f"+{same_cyfry}"
+	if miedzynarodowy:
+		if same_cyfry.startswith("48"):
+			return None
+		# E.164: 8 do 15 cyfr razem z kodem kraju
+		return f"+{same_cyfry}" if 8 <= len(same_cyfry) <= 15 else None
+	if len(same_cyfry) == 9:
+		return f"+48{same_cyfry}"
+	return None
 
 
 def normalizuj_date(surowa: str) -> str | None:
