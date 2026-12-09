@@ -636,6 +636,10 @@ class TestNormalizujZrodlo(unittest.TestCase):
 	def test_d_male_litery(self: "TestNormalizujZrodlo") -> None:
 		self.assertEqual(normalizuj_zrodlo("cc"), "CC")
 
+	def test_g_pro_jest_znanym_zrodlem_na_koncu(self: "TestNormalizujZrodlo") -> None:
+		self.assertEqual(normalizuj_zrodlo("PRO"), "PRO")
+		self.assertEqual(normalizuj_zrodlo("pro+ARG"), "ARG+PRO")
+
 	def test_e_nieznany_token_odrzuca_cale_pole(self: "TestNormalizujZrodlo") -> None:
 		with self.assertRaises(WartoscOdrzucona):
 			normalizuj_zrodlo("ARG+FACEBOOK")
@@ -673,6 +677,9 @@ class TestDomyslnyStatusZrodla(unittest.TestCase):
 
 	def test_c_unia_arg_cc_daje_potencjal(self: "TestDomyslnyStatusZrodla") -> None:
 		self.assertEqual(domyslny_status_zrodla("ARG+CC"), "Potencjał")
+
+	def test_f_pro_daje_potencjal(self: "TestDomyslnyStatusZrodla") -> None:
+		self.assertEqual(domyslny_status_zrodla("PRO"), "Potencjał")
 
 	def test_d_sam_arg_daje_none(self: "TestDomyslnyStatusZrodla") -> None:
 		self.assertIsNone(domyslny_status_zrodla("ARG"))
