@@ -135,6 +135,9 @@ from crm.permissions.org_hierarchy import (
 	_ma_linie_leady,
 	cc_widzi_wszystkie_leady,
 	czy_autor_ma_role_cc,
+	filtry_bez_ukrytych,
+	lead_ukryty_dla,
+	sql_bez_ukrytych,
 )
 from crm.volteo_aktywnosc import czy_dokument_maskuje_cc, maskuj_autora_cc, tekst_sladu, zapisz_slad
 from crm.volteo_kategorie import moze_widziec
@@ -228,7 +231,7 @@ def statystyki() -> dict:
 	if rep_names:
 		leady_reprezentantow = frappe.get_all(
 			"CRM Lead",
-			filters={"lead_owner": ["in", rep_names]},
+			filters={"lead_owner": ["in", rep_names], **filtry_bez_ukrytych()},
 			fields=["lead_owner", "status", "converted"],
 		)
 		for lead in leady_reprezentantow:
@@ -276,7 +279,7 @@ def statystyki() -> dict:
 	if cc_names:
 		leady_cc = frappe.get_all(
 			"CRM Lead",
-			filters={"custom_cc": ["in", cc_names]},
+			filters={"custom_cc": ["in", cc_names], **filtry_bez_ukrytych()},
 			fields=["custom_cc", "status", "lead_owner"],
 		)
 		for lead in leady_cc:
@@ -309,11 +312,12 @@ def statystyki() -> dict:
 	open_status_names = _nazwy_statusow_typu(status_type_map, "Open")
 	pula_wiersze = (
 		frappe.db.sql(
-			"""
+			f"""
 			select custom_voivodeship as wojewodztwo, custom_powiat as powiat
 			from `tabCRM Lead`
 			where status in %(statuses)s
 			  and ifnull(lead_owner, '') = ''
+			  {sql_bez_ukrytych()}
 			""",
 			{"statuses": open_status_names},
 			as_dict=True,
@@ -589,7 +593,7 @@ def przydziel(
 		warunki.append("custom_install_city = %(miasto)s")
 		wartosci["miasto"] = miasto
 
-	gdzie = " and ".join(warunki)
+	gdzie = " and ".join(warunki) + sql_bez_ukrytych()  # ops#448
 
 	# Paczka ma być geograficznie ZWARTA (sąsiednie kody pocztowe), nie
 	# losowa próbka z całego województwa/powiatu. Dwustopniowy order by:
@@ -905,7 +909,7 @@ def przydziel_cc(
 		}
 
 	istniejace = frappe.get_all(
-		"CRM Lead", filters={"name": ["in", nazwy]}, fields=["name", "custom_cc"]
+		"CRM Lead", filters={"name": ["in", nazwy], **filtry_bez_ukrytych()}, fields=["name", "custom_cc"]
 	)
 	obecny_cc_wg_nazwy = {row.name: row.custom_cc for row in istniejace}
 
@@ -983,7 +987,7 @@ def przekaz_handlowcowi(lead: str, handlowiec: str) -> dict:
 	lead = (lead or "").strip()
 	if not lead:
 		frappe.throw(_("Lead jest wymagany."))
-	if not frappe.db.exists("CRM Lead", lead):
+	if not frappe.db.exists("CRM Lead", lead) or lead_ukryty_dla(lead):
 		frappe.throw(_("Lead {0} nie istnieje.").format(lead))
 
 	doc = frappe.get_doc("CRM Lead", lead)
@@ -1026,7 +1030,7 @@ def odepnij_handlowca(lead: str) -> dict:
 	lead = (lead or "").strip()
 	if not lead:
 		frappe.throw(_("Lead jest wymagany."))
-	if not frappe.db.exists("CRM Lead", lead):
+	if not frappe.db.exists("CRM Lead", lead) or lead_ukryty_dla(lead):
 		frappe.throw(_("Lead {0} nie istnieje.").format(lead))
 
 	doc = frappe.get_doc("CRM Lead", lead)
