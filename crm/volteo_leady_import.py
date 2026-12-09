@@ -267,7 +267,7 @@ KOLEJNOSC_PRODUKTOW_PROCESU: tuple[str, ...] = ("PV", "PVME", "ME", "PC", "CP")
 (brak PP/AUDYT/TERMO/REKU/OKNA/GRUNT, obecne PVME i CP) - to "co się dzieje teraz", nie
 "co klient już ma"."""
 
-KOLEJNOSC_ZRODEL: tuple[str, ...] = ("ARG", "CC", "SD")
+KOLEJNOSC_ZRODEL: tuple[str, ...] = ("ARG", "CC", "SD", "PRO")
 """Kanoniczna, stała kolejność tokenów kolumny `Źródło` (Arago/Call Center/telemarketing),
 łączonych `+` w `custom_import_source` gdy lead ma kilka źródeł naraz (np. `ARG+CC`)."""
 
@@ -844,11 +844,11 @@ def normalizuj_status_zrodla(tekst: str) -> str | None:
 def domyslny_status_zrodla(zrodlo: str) -> str | None:
 	"""Domyślna wartość `custom_status_zrodla`, gdy komórka `Status źródła` jest pusta.
 
-	`Potencjał`, gdy znormalizowane `zrodlo` zawiera `CC` albo `SD` (ktoś z call
-	center albo telemarketingu miał kontakt z leadem) - inaczej `None` (sam `ARG`,
+	`Potencjał`, gdy znormalizowane `zrodlo` zawiera `CC`, `SD` albo `PRO` (ktoś z call
+	center, telemarketingu albo baza PRO miał kontakt z leadem) - inaczej `None` (sam `ARG`,
 	baza zakupiona bez żadnego kontaktu, nie zasługuje na zgadywany status)."""
 	zrodlo_upper = (zrodlo or "").upper()
-	if "CC" in zrodlo_upper or "SD" in zrodlo_upper:
+	if "CC" in zrodlo_upper or "SD" in zrodlo_upper or "PRO" in zrodlo_upper:
 		return "Potencjał"
 	return None
 
