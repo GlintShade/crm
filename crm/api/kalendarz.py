@@ -23,6 +23,7 @@ from frappe import _
 
 from crm.api.kategorie_handlowcow import wczytaj_tereny
 from crm.api.volteo_leady import _aktywni_d2d_reprezentanci
+from crm.permissions.org_hierarchy import filtry_bez_ukrytych
 from crm.volteo_kalendarz import (
 	DNI_TYGODNIA,
 	DOCTYPE_DOSTEPNOSCI,
@@ -167,6 +168,7 @@ def spotkania(od: str, do: str, handlowcy: str | list | None = None) -> dict:
 				"lead_owner": ["in", maile],
 				"custom_termin_spotkania": ["between", [poczatek, koniec]],
 				"converted": 0,
+				**filtry_bez_ukrytych(),  # ops#448
 			},
 			fields=POLA_SPOTKANIA,
 			order_by="custom_termin_spotkania asc",

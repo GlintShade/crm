@@ -59,3 +59,19 @@ def czy_moze_zmienic_status_cc(
 	if zbior & ROLE_ZMIANY_STATUSU_CC:
 		return True
 	return ROLA_HANDLOWCA not in zbior
+
+
+ROLE_WIDZACE_UKRYTE: frozenset[str] = frozenset({"System Manager", "Volteo Core Admin"})
+"""Role, ktore zawsze widza leady z `custom_ukryty = 1` (ops#448). `Volteo Backend` tu NIE ma."""
+
+
+def czy_widzi_ukryte_leady(user: str, roles, flaga_uzytkownika: bool = False) -> bool:
+	"""True, gdy `user` z rolami `roles` widzi leady z `CRM Lead.custom_ukryty = 1`.
+
+	Decyzja wlasciciela 2026-12-09 (ops#448): Administrator, System Manager,
+	Volteo Core Admin albo konto z flaga `User.custom_widzi_ukryte_leady`. Reszta
+	(CC takze z "Wszystkie leady", handlowcy, Volteo Backend bez flagi) nie widzi.
+	"""
+	if user == "Administrator" or flaga_uzytkownika:
+		return True
+	return bool(set(roles or ()) & ROLE_WIDZACE_UKRYTE)

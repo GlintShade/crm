@@ -7,6 +7,7 @@ from frappe.query_builder.functions import Avg, Coalesce, Count, Date, DateForma
 from pypika.functions import Function
 
 from crm.fcrm.doctype.crm_dashboard.crm_dashboard import create_default_manager_dashboard
+from crm.permissions.org_hierarchy import ukrywac_leady
 from crm.utils import sales_user_only
 
 
@@ -14,6 +15,11 @@ from crm.utils import sales_user_only
 class TimestampDiff(Function):
 	def __init__(self, unit, start, end, **kwargs):
 		super().__init__("TIMESTAMPDIFF", unit, start, end, **kwargs)
+
+
+def _jawny_lead(Lead):
+	"""ops#448: warunek pomijajacy ukryte leady dla kogos, kto ich nie widzi (inaczej zawsze prawdziwy)."""
+	return IfNull(Lead.custom_ukryty, 0) == 0 if ukrywac_leady() else Lead.name.isnotnull()
 
 
 @frappe.whitelist()
@@ -102,12 +108,12 @@ def get_total_leads(from_date: str | None = None, to_date: str | None = None, us
 	Lead = DocType("CRM Lead")
 
 	# Build conditions for current period
-	current_cond = (Lead.creation >= from_date) & (Lead.creation < to_date_plus_one)
+	current_cond = (Lead.creation >= from_date) & (Lead.creation < to_date_plus_one) & _jawny_lead(Lead)
 	if user:
 		current_cond = current_cond & (Lead.lead_owner == user)
 
 	# Build conditions for previous period
-	prev_cond = (Lead.creation >= prev_from_date) & (Lead.creation < from_date)
+	prev_cond = (Lead.creation >= prev_from_date) & (Lead.creation < from_date) & _jawny_lead(Lead)
 	if user:
 		prev_cond = prev_cond & (Lead.lead_owner == user)
 
@@ -579,6 +585,7 @@ def get_sales_trend(from_date: str | None = None, to_date: str | None = None, us
 			frappe.qb.terms.ValueWrapper(0).as_("won_deals"),
 		)
 		.where(Date(Lead.creation).between(from_date, to_date))
+		.where(_jawny_lead(Lead))
 	)
 
 	if user:
@@ -770,6 +777,7 @@ def get_funnel_conversion(from_date: str | None = None, to_date: str | None = No
 		frappe.qb.from_(CRMLead)
 		.select(Count("*").as_("count"))
 		.where(Date(CRMLead.creation).between(from_date, to_date))
+		.where(_jawny_lead(CRMLead))
 	)
 
 	if user:
@@ -970,6 +978,7 @@ def get_leads_by_source(from_date: str | None = None, to_date: str | None = None
 		frappe.qb.from_(CRMLead)
 		.select(IfNull(CRMLead.source, "Empty").as_("source"), Count("*").as_("count"))
 		.where(Date(CRMLead.creation).between(from_date, to_date))
+		.where(_jawny_lead(CRMLead))
 		.groupby(CRMLead.source)
 		.orderby(Count("*"), order=frappe.qb.desc)
 	)

@@ -4,6 +4,7 @@
 import unittest
 
 from crm.volteo_leady_status import czy_moze_zmienic_status_cc as moze
+from crm.volteo_leady_status import czy_widzi_ukryte_leady as widzi
 from crm.volteo_leady_status import lead_bezposredni_wlasny
 
 
@@ -101,3 +102,25 @@ class TestMozeZLeademBezposrednim(unittest.TestCase):
 
 	def test_domyslnie_blokada_zostaje(self):
 		self.assertFalse(moze("h@x.pl", ["Volteo D2D Sales"]))
+
+
+class TestCzyWidziUkryteLeady(unittest.TestCase):
+	def test_administrator(self):
+		self.assertTrue(widzi("Administrator", []))
+
+	def test_system_manager_i_core_admin(self):
+		self.assertTrue(widzi("a@x.pl", ["System Manager"]))
+		self.assertTrue(widzi("a@x.pl", ["Volteo Core Admin"]))
+
+	def test_backoffice_bez_flagi_nie(self):
+		self.assertFalse(widzi("b@x.pl", ["Volteo Backend"]))
+
+	def test_backoffice_z_flaga_tak(self):
+		self.assertTrue(widzi("b@x.pl", ["Volteo Backend"], True))
+
+	def test_cc_i_handlowiec_nie(self):
+		self.assertFalse(widzi("c@x.pl", ["Volteo Call Center"]))
+		self.assertFalse(widzi("h@x.pl", ["Volteo D2D Sales"]))
+
+	def test_brak_rol(self):
+		self.assertFalse(widzi("x@x.pl", None))
