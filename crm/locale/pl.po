@@ -9348,6 +9348,10 @@ msgid "Zakończone"
 msgstr "Zakończone"
 
 #: frontend/src/utils/osdDotacja.js
+msgid "Dokumenty w przygotowaniu"
+msgstr "Dokumenty w przygotowaniu"
+
+#: frontend/src/utils/osdDotacja.js
 msgid "Wniosek złożony"
 msgstr "Wniosek złożony"
 

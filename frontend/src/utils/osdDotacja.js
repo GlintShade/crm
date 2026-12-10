@@ -25,6 +25,7 @@ export const STATUSY = {
   ],
   Dotacja: [
     'Nie rozpoczęto',
+    'Dokumenty w przygotowaniu',
     'Wniosek złożony',
     'Uzupełnienie',
     'Decyzja pozytywna',
@@ -50,6 +51,7 @@ export const KOLORY = {
   },
   Dotacja: {
     'Nie rozpoczęto': 'gray',
+    'Dokumenty w przygotowaniu': 'blue',
     'Wniosek złożony': 'blue',
     Uzupełnienie: 'blue',
     'Decyzja pozytywna': 'lime',

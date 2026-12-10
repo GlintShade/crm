@@ -86,11 +86,12 @@ class TestStatusy(unittest.TestCase):
 			),
 		)
 
-	def test_e_dotacja_szesc_statusow_w_kolejnosci(self: "TestStatusy") -> None:
+	def test_e_dotacja_siedem_statusow_w_kolejnosci(self: "TestStatusy") -> None:
 		self.assertEqual(
 			STATUSY["Dotacja"],
 			(
 				"Nie rozpoczęto",
+				"Dokumenty w przygotowaniu",
 				"Wniosek złożony",
 				"Uzupełnienie",
 				"Decyzja pozytywna",
@@ -122,7 +123,7 @@ class TestKolory(unittest.TestCase):
 			self.assertEqual(KOLORY["OSD"][status], "blue")
 
 	def test_e_statusy_w_trakcie_dotacja_sa_niebieskie(self: "TestKolory") -> None:
-		for status in ("Wniosek złożony", "Uzupełnienie"):
+		for status in ("Dokumenty w przygotowaniu", "Wniosek złożony", "Uzupełnienie"):
 			self.assertEqual(KOLORY["Dotacja"][status], "blue")
 
 	def test_f_stany_terminalne_zielone(self: "TestKolory") -> None:
