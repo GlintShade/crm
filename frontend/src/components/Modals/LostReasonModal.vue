@@ -21,7 +21,7 @@
             doctype="CRM Lost Reason"
             :filters="kontekstFilters"
             :sortComparator="sortComparator"
-            :onCreate="onCreate"
+            :onCreate="isVolteoAdmin() ? onCreate : undefined"
             @change="(v) => (lostReason = v)"
           />
         </div>
@@ -53,6 +53,7 @@
 <script setup>
 import Link from '@/components/Controls/Link.vue'
 import { createDocument } from '@/composables/document'
+import { usersStore } from '@/stores/users'
 import { Dialog } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
@@ -64,6 +65,8 @@ const props = defineProps({
 const show = defineModel({ type: Boolean })
 
 const linkRef = ref(null)
+// ops#455: nowe powody dodaja tylko admini; serwer blokuje to samo przez Custom DocPerm.
+const { isVolteoAdmin } = usersStore()
 const doc = props.document.doc
 const lostReason = ref(doc.lost_reason || '')
 const lostNotes = ref(doc.lost_notes || '')
