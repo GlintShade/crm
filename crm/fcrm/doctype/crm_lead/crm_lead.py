@@ -392,6 +392,14 @@ class CRMLead(Document):
 				"width": "10rem",
 			},
 			{
+				# ops#453: pseudo-kolumna, wartosc liczy `crm.api.doc._dolacz_kategorie_leadow`;
+				# role bez `moze_widziec` nie dostaja jej (`_pola_listy_dozwolone`).
+				"label": "Handlowiec terenu",
+				"type": "Data",
+				"key": "_handlowiec_terenu",
+				"width": "10rem",
+			},
+			{
 				# Permlevel 2 (issue ops#89): dla `Volteo D2D Sales` (handlowca)
 				# pole przychodzi puste, nie znika z kolumn. `meta.get_field`
 				# w `get_data` sprawdza tylko `hidden`, nie permlevel, a
