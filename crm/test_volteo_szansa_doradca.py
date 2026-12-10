@@ -101,5 +101,11 @@ class TestNormalizujPartie(unittest.TestCase):
 		with self.assertRaises(ValueError):
 			normalizuj_partie([f"D{i}" for i in range(LIMIT_PARTII_ZBIORCZEJ + 1)])
 
+	def test_wlasne_komunikaty_dla_leadow(self):
+		with self.assertRaisesRegex(ValueError, "^Zaznacz lead$"):
+			normalizuj_partie([], pusta="Zaznacz lead", za_duza="max {limit}")
+		with self.assertRaisesRegex(ValueError, "^max 2$"):
+			normalizuj_partie(["A", "B", "C"], limit=2, pusta="Zaznacz lead", za_duza="max {limit}")
+
 	def test_duplikaty_nie_licza_sie_do_limitu(self):
 		self.assertEqual(normalizuj_partie(["A"] * 500), ["A"])

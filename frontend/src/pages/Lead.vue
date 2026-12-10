@@ -37,7 +37,7 @@
         </Tooltip>
       </template>
       <PrzekazHandlowcowi
-        v-if="isCallCenter() || isVolteoAdmin()"
+        v-if="isCallCenter() || isVolteoAdmin() || isBackend()"
         :docname="leadId"
         :wlasciciel="doc.lead_owner || ''"
         @przekazano="onPrzekazano"
@@ -342,7 +342,7 @@ import { useStorage } from '@vueuse/core'
 
 const { brand } = getSettings()
 const { $dialog, $socket, makeCall } = globalStore()
-const { isCallCenter, isVolteoAdmin, mozeZmieniacStatusCC } = usersStore()
+const { isCallCenter, isVolteoAdmin, isBackend, mozeZmieniacStatusCC } = usersStore()
 const { statusOptions, getLeadStatus } = statusesStore()
 const { doctypeMeta } = getMeta('CRM Lead')
 

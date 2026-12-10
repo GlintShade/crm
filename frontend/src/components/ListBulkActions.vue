@@ -34,6 +34,12 @@
     :items="showDeleteDocModal.items"
     :reload="reload"
   />
+  <HandlowiecZbiorczoModal
+    v-if="showHandlowiecZbiorczoModal"
+    v-model="showHandlowiecZbiorczoModal"
+    :selections="selectedValues"
+    @reload="reload"
+  />
   <PrzydzielCCModal
     v-if="showPrzydzielCCModal"
     v-model="showPrzydzielCCModal"
@@ -48,6 +54,7 @@ import EditValueModal from '@/components/Modals/EditValueModal.vue'
 import DoradcaZbiorczoModal from '@/components/Modals/DoradcaZbiorczoModal.vue'
 import AssignmentModal from '@/components/Modals/AssignmentModal.vue'
 import PrzydzielCCModal from '@/components/Modals/PrzydzielCCModal.vue'
+import HandlowiecZbiorczoModal from '@/components/Modals/HandlowiecZbiorczoModal.vue'
 import { setupListCustomizations } from '@/utils'
 import { globalStore } from '@/stores/global'
 import { usersStore } from '@/stores/users'
@@ -138,6 +145,14 @@ function assignToCC(selections, unselectAll) {
   unselectAllAction.value = unselectAll
 }
 
+// ops#457: zbiorcze "Przypisz do" (handlowiec, lead_owner) na leadach, admin i backoffice.
+const showHandlowiecZbiorczoModal = ref(false)
+function assignToHandlowiec(selections, unselectAll) {
+  showHandlowiecZbiorczoModal.value = true
+  selectedValues.value = selections
+  unselectAllAction.value = unselectAll
+}
+
 const showDoradcaZbiorczoModal = ref(false)
 
 function assignValues(selections, unselectAll) {
@@ -186,9 +201,13 @@ const customListActions = ref([])
 
 function bulkActions(selections, unselectAll) {
   // ops#426 (decyzja właściciela 2026-11-25): backoffice (bez roli admina) ma
-  // na leadach w menu zbiorczym wyłącznie "Przypisz do CC".
+  // na leadach w menu zbiorczym wyłącznie "Przypisz do" (ops#457, 2026-12-10) i "Przypisz do CC".
   if (props.doctype === 'CRM Lead' && isBackend() && !isVolteoAdmin()) {
     return [
+      {
+        label: __('Przypisz do'),
+        onClick: () => assignToHandlowiec(selections, unselectAll),
+      },
       {
         label: __('Przypisz do CC'),
         onClick: () => assignToCC(selections, unselectAll),
@@ -228,6 +247,10 @@ function bulkActions(selections, unselectAll) {
     // (ops#426) -- CC i D2D nie widza tej pozycji w menu, serwer (crm.api.volteo_leady.
     // przydziel_cc) egzekwuje to samo niezaleznie (frappe.only_for).
     if (isVolteoAdmin() || isBackend()) {
+      actions.push({
+        label: __('Przypisz do'),
+        onClick: () => assignToHandlowiec(selections, unselectAll),
+      })
       actions.push({
         label: __('Przypisz do CC'),
         onClick: () => assignToCC(selections, unselectAll),

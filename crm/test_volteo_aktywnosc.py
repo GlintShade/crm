@@ -905,6 +905,11 @@ class TestTekstSladu(unittest.TestCase):
 		self.assertEqual(text, "odpięto handlowca Jan Kowalski od leada")
 		self.assertFalse(text.startswith(ZNACZNIK_CC))
 
+	def test_w_przypisanie_handlowca_bez_znacznika_cc(self: "TestTekstSladu") -> None:
+		text = tekst_sladu("przypisanie_handlowca", kto_full_name="Ewa Biuro", handlowiec_full_name="Jan Kowalski")
+		self.assertEqual(text, "Ewa Biuro przypisał lead handlowcowi Jan Kowalski")
+		self.assertFalse(text.startswith(ZNACZNIK_CC))
+
 
 class TestEtykietaWnioskodawcy(unittest.TestCase):
 	def test_a_nazwisko_i_imiona_sklejone_spacja(self: "TestEtykietaWnioskodawcy") -> None:

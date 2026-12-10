@@ -52,12 +52,18 @@ def czy_moze_zmienic_doradce_zbiorczo(uzytkownik: str, role) -> bool:
 	return bool(set(role or ()) & ROLE_ZMIANY_DORADCY_ZBIORCZO)
 
 
-def normalizuj_partie(szanse, limit: int = LIMIT_PARTII_ZBIORCZEJ) -> list[str]:
-	"""Zwraca unikalne, niepuste nazwy szans w kolejnosci wejscia.
+def normalizuj_partie(
+	szanse,
+	limit: int = LIMIT_PARTII_ZBIORCZEJ,
+	pusta: str = "Zaznacz co najmniej jedną szansę.",
+	za_duza: str = "Jednorazowo można zmienić doradcę najwyżej {limit} szans.",
+) -> list[str]:
+	"""Zwraca unikalne, niepuste nazwy w kolejnosci wejscia (szanse, a od ops#457 tez leady).
 
-	Rzuca ValueError dla pustej partii, nie-listy i partii ponad `limit`."""
+	Rzuca ValueError dla pustej partii, nie-listy i partii ponad `limit`;
+	`pusta` i `za_duza` (z `{limit}`) to komunikaty dla wolajacego."""
 	if not isinstance(szanse, (list, tuple)):
-		raise ValueError("Lista szans jest wymagana.")
+		raise ValueError(pusta)
 	wynik: list[str] = []
 	widziane: set[str] = set()
 	for element in szanse:
@@ -66,7 +72,7 @@ def normalizuj_partie(szanse, limit: int = LIMIT_PARTII_ZBIORCZEJ) -> list[str]:
 			widziane.add(nazwa)
 			wynik.append(nazwa)
 	if not wynik:
-		raise ValueError("Zaznacz co najmniej jedną szansę.")
+		raise ValueError(pusta)
 	if len(wynik) > limit:
-		raise ValueError(f"Jednorazowo można zmienić doradcę najwyżej {limit} szans.")
+		raise ValueError(za_duza.format(limit=limit))
 	return wynik

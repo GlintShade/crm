@@ -130,6 +130,7 @@ from crm.api.doc import (
 	rozwin_grupy,
 )
 from crm.api.komentarze import liczby_zmian_komentarzy
+from crm.api.limit_zadan import rate_limit
 from crm.permissions.org_hierarchy import (
 	BYPASS_ROLES,
 	_ma_linie_leady,
@@ -143,6 +144,7 @@ from crm.volteo_aktywnosc import czy_dokument_maskuje_cc, maskuj_autora_cc, teks
 from crm.volteo_kategorie import moze_widziec
 from crm.volteo_leady_telefon import normalizuj_filtr_telefonu
 from crm.volteo_przydzial import normalizuj_wartosci_geo
+from crm.volteo_szansa_doradca import normalizuj_partie
 
 DOPUSZCZONE_ROLE_WOLAJACEGO = ("System Manager", "Volteo Core Admin")
 # Decyzja wlasciciela 2026-11-25 (ops#426): backoffice przypisuje leady do CC z listy; custom_cc to permlevel 2 bez zapisu dla Volteo Backend, wiec ta bramka API jest kontrola.
@@ -992,7 +994,7 @@ def przekaz_handlowcowi(lead: str, handlowiec: str) -> dict:
 
 	doc = frappe.get_doc("CRM Lead", lead)
 
-	caller, czy_bypass, czy_wlasny_cc = _uprawnienia_przekazania(
+	caller, czy_bypass, _wlasny_cc = _uprawnienia_przekazania(
 		doc, _("Nie masz uprawnień do przekazania tego leada handlowcowi.")
 	)
 
@@ -1002,21 +1004,90 @@ def przekaz_handlowcowi(lead: str, handlowiec: str) -> dict:
 	doc.lead_owner = handlowiec
 	doc.save(ignore_permissions=True)
 
-	# ops#425: slad niesie nazwe wywolujacego CC (to on przekazal, a custom_cc moze byc puste lub cudze).
-	autor_cc = caller if czy_wlasny_cc and not czy_bypass else doc.custom_cc
-	cc_full_name = frappe.db.get_value("User", autor_cc, "full_name") or autor_cc or "CC"
-	handlowiec_full_name = frappe.db.get_value("User", handlowiec, "full_name") or handlowiec
-	zapisz_slad(
-		lead,
-		tekst_sladu(
-			"cc_przekazanie",
-			cc_full_name=cc_full_name,
-			handlowiec_full_name=handlowiec_full_name,
-		),
-		doctype="CRM Lead",
-	)
+	# ops#425: slad niesie nazwe wywolujacego (CC albo, od ops#457, backoffice/admina), nie custom_cc.
+	_slad_przypisania(lead, caller, handlowiec, czy_bypass)
 
 	return {"lead": lead, "handlowiec": handlowiec}
+
+
+def _pelne_imie(user: str) -> str:
+	return frappe.db.get_value("User", user, "full_name") or user
+
+
+def _slad_przypisania(lead: str, autor: str, handlowiec: str, czy_bypass: bool) -> None:
+	"""Slad w Aktywnosci: CC zostawia `cc_przekazanie` (maskowane przed handlowcem, ops#359),
+	backoffice i admin `przypisanie_handlowca` ze swoim imieniem (ops#457)."""
+	if czy_bypass:
+		tekst = tekst_sladu(
+			"przypisanie_handlowca",
+			kto_full_name=_pelne_imie(autor),
+			handlowiec_full_name=_pelne_imie(handlowiec),
+		)
+	else:
+		tekst = tekst_sladu(
+			"cc_przekazanie",
+			cc_full_name=_pelne_imie(autor),
+			handlowiec_full_name=_pelne_imie(handlowiec),
+		)
+	zapisz_slad(lead, tekst, doctype="CRM Lead")
+
+
+@frappe.whitelist()
+@rate_limit(limit=10, seconds=60)
+def przekaz_handlowcowi_zbiorczo(leady: list, handlowiec: str) -> dict:
+	"""Zbiorcze "Przypisz do" z listy leadow (ops#457): ustawia `lead_owner` zaznaczonych
+	leadow na `handlowiec`. Tylko `ROLE_PRZYDZIALU_CC` (admin + backoffice). Zapis jak w
+	`przekaz_handlowcowi` (`doc.save`, ToDo + DocShare, `custom_cc` bez zmian), ale bez SMS
+	do handlowca (decyzja wlasciciela 2026-12-10). Lead ukryty dla wolajacego, nieistniejacy
+	albo juz z tym handlowcem jest pomijany z powodem; kazdy lead ma wlasny savepoint.
+	Wynik: `{przypisano: int, pominieto: [{lead, powod}]}`."""
+	frappe.only_for(ROLE_PRZYDZIALU_CC, True)
+
+	if isinstance(leady, str):
+		leady = frappe.parse_json(leady)
+	try:
+		nazwy = normalizuj_partie(
+			leady,
+			pusta="Zaznacz co najmniej jeden lead.",
+			za_duza="Jednorazowo można przypisać najwyżej {limit} leadów.",
+		)
+	except ValueError as e:
+		frappe.throw(_(str(e)))
+	handlowiec = (handlowiec or "").strip()
+	_waliduj_handlowca(handlowiec)
+
+	autor = frappe.session.user
+	przypisano = 0
+	pominieto: list[dict] = []
+	bledy: list[tuple[str, str]] = []
+	poprzednia_flaga_sms = frappe.flags.get("volteo_bez_sms_handlowca")
+	frappe.flags.volteo_bez_sms_handlowca = True
+	try:
+		for i, lead in enumerate(nazwy):
+			sp = f"przypisz_handlowca_{i}"
+			frappe.db.savepoint(sp)
+			try:
+				if not frappe.db.exists("CRM Lead", lead) or lead_ukryty_dla(lead):
+					pominieto.append({"lead": lead, "powod": _("Lead nie istnieje.")})
+					continue
+				doc = frappe.get_doc("CRM Lead", lead)
+				if doc.lead_owner == handlowiec:
+					pominieto.append({"lead": lead, "powod": _("Ten handlowiec jest już przypisany.")})
+					continue
+				doc.lead_owner = handlowiec
+				doc.save(ignore_permissions=True)
+				_slad_przypisania(lead, autor, handlowiec, czy_bypass=True)
+				przypisano += 1
+			except Exception as e:
+				frappe.db.rollback(save_point=sp)
+				bledy.append((lead, frappe.get_traceback()))
+				pominieto.append({"lead": lead, "powod": _("Błąd zapisu: {0}").format(str(e)[:200])})
+	finally:
+		frappe.flags.volteo_bez_sms_handlowca = poprzednia_flaga_sms
+
+	for lead, slad in bledy:
+		frappe.log_error(slad, f"Zbiorcze przypisanie handlowca: {lead}")
+	return {"przypisano": przypisano, "pominieto": pominieto}
 
 
 @frappe.whitelist()
