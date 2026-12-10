@@ -51,7 +51,13 @@ from crm.volteo_pipeline import (
 	step_index,
 	wyczysc_po_zmianie_formy,
 )
-from crm.volteo_zadania import dane_zadania, filtr_duplikatu, tytul_zadania
+from crm.volteo_zadania import (
+	RODZAJ_WELCOME,
+	dane_zadania,
+	filtr_duplikatu,
+	filtr_duplikatu_welcome,
+	tytul_zadania,
+)
 
 
 def _sprawdz_dostep_do_szansy(deal: str, ptype: str = "read") -> None:
@@ -357,6 +363,8 @@ def advance_deal_status(deal: str, target_status: str, automation_key: str) -> b
 		# przechodzi przez `add_status_change_log` na kontrolerze `CRMDeal`,
 		# więc automatyczne przejście zostaje odnotowane tak samo jak ręczne.
 		doc.status = target_status
+		# ops#454: `CRMDeal.on_update` odróżnia ten awans od ręcznej zmiany statusu.
+		doc.flags.volteo_automatyczny_awans = True
 		doc.save(ignore_permissions=True)
 
 		# Ślad w feedzie odróżnia to przejście od ręcznej zmiany statusu — bez
@@ -442,7 +450,9 @@ scaffolding: dodanie realnego kanału e-mail/SMS to podmiana jednej wartości
 w tym dict, bez zmiany `dispatch_notification`."""
 
 
-def _odbiorcy_reguly(regula: "frappe._dict", rule_key: str, deal: str) -> set[str]:
+def _odbiorcy_reguly(
+	regula: "frappe._dict", rule_key: str, deal: str, bez_wolajacego: bool = True
+) -> set[str]:
 	"""Zbiór odbiorców jednej reguły `Volteo Automatyzacja`: użytkownicy z tabeli
 	podrzędnej `Volteo Automatyzacja Odbiorca` plus, gdy `regula.odbiorca_handlowiec`
 	jest prawdziwe, właściciel szansy (`CRM Deal.deal_owner`), bez samego wywołującego
@@ -452,6 +462,9 @@ def _odbiorcy_reguly(regula: "frappe._dict", rule_key: str, deal: str) -> set[st
 	Wspólne dla `dispatch_notification` i `dispatch_task`: obie funkcje mają
 	identyczną definicję „kto dostaje”, różniącą się tylko tym, CO dostaje (kanał
 	powiadomienia kontra zadanie `CRM Task`).
+
+	`bez_wolajacego=False` (Welcome Call, ops#454) zostawia wywołującego w zbiorze:
+	backoffice, który sam ustawił „Umowa Podpisana”, i tak ma zadzwonić do klienta.
 	"""
 	odbiorcy = set(
 		frappe.get_all(
@@ -465,7 +478,7 @@ def _odbiorcy_reguly(regula: "frappe._dict", rule_key: str, deal: str) -> set[st
 		if wlasciciel:
 			odbiorcy.add(wlasciciel)
 
-	return {o for o in odbiorcy if o and o != frappe.session.user}
+	return {o for o in odbiorcy if o and not (bez_wolajacego and o == frappe.session.user)}
 
 
 def dispatch_notification(rule_key: str, deal: str, tekst_html: str) -> None:
@@ -509,7 +522,9 @@ def dispatch_task(rule_key: str, deal: str, rodzaj: str) -> int:
 	OTWARTE (nie Done/Canceled) zadanie o tym samym tytule dla tej szansy, nie
 	dostaje drugiego, ponowne przesłanie tego samego audytu, zanim ktoś zamknie
 	stare zadanie, nie zasypuje go duplikatami. Gdy stare zadanie jest już
-	Done/Canceled, powstaje świeże, to zamierzone, nie błąd.
+	Done/Canceled, powstaje świeże, to zamierzone, nie błąd. Wyjątek: rodzaj
+	`RODZAJ_WELCOME` (ops#454) ma jedno zadanie na szansę i odbiorcę na zawsze
+	(`filtr_duplikatu_welcome`, także zamknięte) i nie pomija wywołującego.
 
 	Dzwoneczek dla odbiorcy NIE jest tworzony osobno tutaj: `CRMTask.after_insert`
 	woła `assign_to`, co zakłada `ToDo`, a `crm.api.todo` reaguje na to własnym
@@ -535,7 +550,8 @@ def dispatch_task(rule_key: str, deal: str, rodzaj: str) -> int:
 		if not regula or not regula.wlaczona:
 			return 0
 
-		odbiorcy = _odbiorcy_reguly(regula, rule_key, deal)
+		welcome = rodzaj == RODZAJ_WELCOME
+		odbiorcy = _odbiorcy_reguly(regula, rule_key, deal, bez_wolajacego=not welcome)
 		if not odbiorcy:
 			return 0
 
@@ -546,7 +562,8 @@ def dispatch_task(rule_key: str, deal: str, rodzaj: str) -> int:
 
 		utworzone = 0
 		for odbiorca in odbiorcy:
-			if frappe.get_all("CRM Task", filters=filtr_duplikatu(deal, odbiorca, tytul), limit=1):
+			filtr = filtr_duplikatu_welcome(deal, odbiorca) if welcome else filtr_duplikatu(deal, odbiorca, tytul)
+			if frappe.get_all("CRM Task", filters=filtr, limit=1):
 				continue
 			zadanie = frappe.get_doc(
 				dane_zadania(

@@ -14,6 +14,7 @@ from crm.permissions.org_hierarchy import BYPASS_ROLES
 from crm.permissions.poprzedni_wlasciciel import odbierz_dostep_poprzedniemu_wlascicielowi
 from crm.volteo_lista_szans import FILTER_FIELDS_DEAL, SORT_FIELDS_DEAL
 from crm.volteo_pipeline import etap_nr, grupa_for, parsuj_podzadania, pipeline_for
+from crm.volteo_zadania import REGULA_WELCOME_STATUS, RODZAJ_WELCOME, STATUS_UMOWA_PODPISANA
 from crm.volteo_zestaw import POLA_CENY, POLE_ZESTAWU, czy_moze_edytowac_zestaw, zmienione_pola_chronione
 
 
@@ -133,6 +134,23 @@ class CRMDeal(Document):
 		# VOLTEO (b82): ten sam mechanizm co CRMLead.on_update, po zmianie
 		# deal_owner poprzedni wlasciciel traci ToDo i DocShare na szansie.
 		odbierz_dostep_poprzedniemu_wlascicielowi(self, "deal_owner")
+		self.welcome_call_po_recznym_podpisaniu()
+
+	def welcome_call_po_recznym_podpisaniu(self):
+		"""ops#454: ręczna zmiana statusu na „Umowa Podpisana” zakłada zadanie Welcome Call
+		(reguła `zadanie_welcome_call_status`). Awans z automatyzacji (flaga z
+		`advance_deal_status`) ma własną regułę Autenti; nowa szansa (np. import) bez
+		poprzedniej wersji nie liczy się jako zmiana. `dispatch_task` nie rzuca."""
+		if (
+			self.status != STATUS_UMOWA_PODPISANA
+			or self.flags.volteo_automatyczny_awans
+			or not self.get_doc_before_save()
+			or not self.has_value_changed("status")
+		):
+			return
+		from crm.api.pipeline import dispatch_task
+
+		dispatch_task(REGULA_WELCOME_STATUS, self.name, RODZAJ_WELCOME)
 
 	def guard_zestaw_i_ceny(self):
 		"""Zestaw (`custom_zestaw`) i pola ceny zmienia tylko administrator (ops#269).

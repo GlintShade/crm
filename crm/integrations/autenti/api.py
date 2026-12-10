@@ -46,7 +46,7 @@ from frappe import _
 from crm.api.kredyt import DOCTYPE as KREDYT_DOCTYPE
 from crm.api.kredyt import _kredyt_po_nazwie, _sprawdz_rodzaj_oze
 from crm.api.limit_zadan import rate_limit
-from crm.api.pipeline import advance_deal_status
+from crm.api.pipeline import advance_deal_status, dispatch_task
 from crm.api.umowa import DOCTYPE as UMOWA_DOCTYPE
 from crm.api.umowa import (
 	_dane_kontaktu,
@@ -60,6 +60,7 @@ from crm.integrations.autenti.client import AutentiClient
 from crm.volteo_aktywnosc import tekst_sladu, zapisz_slad
 from crm.volteo_kredyt import kontakt_z_wnioskodawcy, pasuje_plik_kredytu
 from crm.volteo_umowa import cechy_umowy, czy_umowa_podwojna, opis_konfiguracji
+from crm.volteo_zadania import REGULA_WELCOME_AUTENTI, RODZAJ_WELCOME
 
 
 def _autenti_ustawienia() -> dict[str, Any]:
@@ -1619,6 +1620,19 @@ def _odpytaj_wyslane(client: AutentiClient, konfig: dict[str, Any]) -> None:
 					except Exception:
 						frappe.log_error(
 							title="Autenti: awans statusu szansy po podpisaniu nie powiódł się",
+							message=f"Szansa: {wiersz.deal}\n{frappe.get_traceback()}",
+						)
+						frappe.db.commit()
+				if konfig["doctype"] == UMOWA_DOCTYPE:
+					# ops#454: zadanie Welcome Call po podpisaniu umowy OZE albo CP
+					# (formularz kredytowy nie). Własny commit; `dispatch_task` nie rzuca
+					# i deduplikuje, więc ponowny przebieg nie tworzy drugiego zadania.
+					try:
+						dispatch_task(REGULA_WELCOME_AUTENTI, wiersz.deal, RODZAJ_WELCOME)
+						frappe.db.commit()
+					except Exception:
+						frappe.log_error(
+							title="Autenti: zadanie Welcome Call po podpisaniu nie powiodło się",
 							message=f"Szansa: {wiersz.deal}\n{frappe.get_traceback()}",
 						)
 						frappe.db.commit()

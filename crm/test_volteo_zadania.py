@@ -5,10 +5,14 @@ from datetime import date, datetime
 from crm.volteo_zadania import (
 	ETYKIETA_RODZAJU,
 	KLUCZ_REGULY,
+	REGULA_WELCOME_AUTENTI,
+	REGULA_WELCOME_STATUS,
+	RODZAJ_WELCOME,
 	RODZAJE,
 	STATUSY_ZAMKNIETE,
 	dane_zadania,
 	filtr_duplikatu,
+	filtr_duplikatu_welcome,
 	oblicz_termin,
 	oblicz_termin_godzinowy,
 	opis_zadania_html,
@@ -254,6 +258,53 @@ class TestStale(unittest.TestCase):
 
 	def test_e_klucz_reguly_pokrywa_rodzaje(self: "TestStale") -> None:
 		self.assertEqual(set(KLUCZ_REGULY.keys()), set(RODZAJE))
+
+
+class TestWelcomeCall(unittest.TestCase):
+	"""ops#454: zadanie Welcome Call po podpisaniu umowy."""
+
+	def test_a_tytul(self: "TestWelcomeCall") -> None:
+		self.assertEqual(tytul_zadania(RODZAJ_WELCOME, "Jan Kowalski"), "Welcome Call: Jan Kowalski")
+
+	def test_b_opis(self: "TestWelcomeCall") -> None:
+		self.assertEqual(
+			opis_zadania_html(RODZAJ_WELCOME, "Jan Kowalski", "PRO/PV/26/0001", "Administrator"),
+			"<p>Umowa szansy <b>PRO/PV/26/0001</b> (klient: <b>Jan Kowalski</b>) została podpisana. "
+			"Zadzwoń do klienta z powitaniem.</p>",
+		)
+
+	def test_c_filtr_bez_statusu_i_po_prefiksie(self: "TestWelcomeCall") -> None:
+		self.assertEqual(
+			filtr_duplikatu_welcome("PRO/PV/26/0001", "r@proenergy.pro"),
+			{
+				"reference_doctype": "CRM Deal",
+				"reference_docname": "PRO/PV/26/0001",
+				"assigned_to": "r@proenergy.pro",
+				"title": ["like", "Welcome Call: %"],
+			},
+		)
+
+	def test_d_dane_zadania(self: "TestWelcomeCall") -> None:
+		dane = dane_zadania(
+			RODZAJ_WELCOME,
+			"Jan Kowalski",
+			"PRO/PV/26/0001",
+			"Administrator",
+			"r@proenergy.pro",
+			date(2026, 12, 10),
+			1,
+			teraz=datetime(2026, 12, 10, 14, 20),
+		)
+		self.assertEqual(dane["title"], "Welcome Call: Jan Kowalski")
+		self.assertEqual(dane["due_date"], "2026-12-11 15:00:00")
+		self.assertEqual(dane["assigned_to"], "r@proenergy.pro")
+		self.assertEqual(dane["reference_docname"], "PRO/PV/26/0001")
+
+	def test_e_dwie_odrebne_reguly_poza_audytem(self: "TestWelcomeCall") -> None:
+		self.assertEqual(REGULA_WELCOME_AUTENTI, "zadanie_welcome_call_autenti")
+		self.assertEqual(REGULA_WELCOME_STATUS, "zadanie_welcome_call_status")
+		self.assertNotIn(RODZAJ_WELCOME, RODZAJE)
+		self.assertNotIn(RODZAJ_WELCOME, KLUCZ_REGULY)
 
 
 class TestBrakMyslnikow(unittest.TestCase):
