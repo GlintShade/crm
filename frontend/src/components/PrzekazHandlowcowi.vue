@@ -13,10 +13,12 @@
   przekaz_handlowcowi`; "Odepnij handlowca" (ops#427, tylko gdy lead ma
   handlowca) wola `odepnij_handlowca` z tym samym sprawdzeniem uprawnien na
   serwerze. Widocznosc SAMEGO przycisku w miejscu uzycia
-  (Lead.vue: isCallCenter() || isVolteoAdmin()) jest tylko kosmetyczna (UX)
+  (Lead.vue: isCallCenter() || isVolteoAdmin() || isBackend(), ops#457) jest tylko kosmetyczna (UX)
   -- serwer egzekwuje uprawnienia niezaleznie (admin/BYPASS_ROLES, CC
   ustawiony jako custom_cc na TYM leadzie albo CC z flaga "Wszystkie leady",
   ops#425; przycisk jest widoczny dla kazdego CC, wiec flaga nie zmienia tu UI).
+  ops#457 (decyzja wlasciciela 2026-12-10): backoffice i admin widza "Przypisz do",
+  CC dalej "Przekaz handlowcowi"; ten sam serwer i to samo okno.
 -->
 <template>
   <Button
@@ -60,7 +62,7 @@
         <Button :label="__('Anuluj')" @click="anuluj" />
         <Button
           variant="solid"
-          :label="__('Przekaż')"
+          :label="przypisuje ? __('Przypisz') : __('Przekaż')"
           :loading="wysylanie"
           :disabled="!wybranyHandlowiec || wysylanie || wybranyHandlowiec === props.wlasciciel"
           @click="przekaz"
@@ -81,17 +83,20 @@ const props = defineProps({
   wlasciciel: { type: String, default: '' },
 })
 
-const { getUser } = usersStore()
+const { getUser, isVolteoAdmin, isBackend } = usersStore()
+
+const przypisuje = computed(() => isVolteoAdmin() || isBackend())
 
 const etykietaPrzycisku = computed(() => {
-  if (!props.wlasciciel) return __('Przekaż handlowcowi')
+  if (!props.wlasciciel) return przypisuje.value ? __('Przypisz do') : __('Przekaż handlowcowi')
   const u = getUser(props.wlasciciel)
   return __('Handlowiec: {0}', [u?.full_name || props.wlasciciel])
 })
 
-const tytulOkna = computed(() =>
-  props.wlasciciel ? __('Zmień handlowca') : __('Przekaż handlowcowi'),
-)
+const tytulOkna = computed(() => {
+  if (props.wlasciciel) return __('Zmień handlowca')
+  return przypisuje.value ? __('Przypisz do handlowca') : __('Przekaż handlowcowi')
+})
 
 const emit = defineEmits(['przekazano'])
 
@@ -133,7 +138,7 @@ async function przekaz() {
       lead: props.docname,
       handlowiec: wybranyHandlowiec.value,
     })
-    toast.success(__('Lead przekazany handlowcowi.'))
+    toast.success(przypisuje.value ? __('Lead przypisany handlowcowi.') : __('Lead przekazany handlowcowi.'))
     show.value = false
     emit('przekazano', {
       docname: props.docname,

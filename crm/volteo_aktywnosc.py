@@ -406,6 +406,10 @@ def tekst_sladu(rodzaj: str, **dane: object) -> str:
 			f"{dane['handlowiec_full_name']}"
 		)
 
+	if rodzaj == "przypisanie_handlowca":
+		# ops#457: przypisanie przez backoffice lub admina, bez znacznika CC (nikogo nie maskujemy)
+		return f"{dane['kto_full_name']} przypisał lead handlowcowi {dane['handlowiec_full_name']}"
+
 	if rodzaj == "cc_odpiecie":
 		return f"odpięto handlowca {dane['handlowiec_full_name']} od leada"
 

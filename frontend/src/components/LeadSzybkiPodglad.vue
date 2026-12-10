@@ -17,7 +17,7 @@
     (wlacznie z ponizszym useDocument) montuje sie od nowa zamiast
     trzymac stary dokument.
   - PrzekazHandlowcowi.vue (issue #96) -- ten sam przycisk + wlasny Dialog
-    co w Lead.vue, widoczny dla isCallCenter() || isVolteoAdmin().
+    co w Lead.vue, widoczny dla isCallCenter() || isVolteoAdmin() || isBackend() (ops#457).
   - KomentarzeLeadaModal.vue (ops#94) -- ten sam modal co pseudo-kolumna
     "Komentarze" na liscie leadow.
 
@@ -101,7 +101,7 @@
         </template>
       </Button>
       <PrzekazHandlowcowi
-        v-if="isCallCenter() || isVolteoAdmin()"
+        v-if="isCallCenter() || isVolteoAdmin() || isBackend()"
         :docname="lead.name"
         :wlasciciel="doc.lead_owner || ''"
         @przekazano="onPrzekazano"
@@ -247,7 +247,7 @@ const props = defineProps({
 const emit = defineEmits(['zamknij', 'zaktualizowano'])
 
 const { makeCall } = globalStore()
-const { isCallCenter, isVolteoAdmin, mozeZmieniacStatusCC } = usersStore()
+const { isCallCenter, isVolteoAdmin, isBackend, mozeZmieniacStatusCC } = usersStore()
 const { statusOptions, getLeadStatus } = statusesStore()
 
 const { document, triggerOnChange } = useDocument('CRM Lead', props.lead.name)
