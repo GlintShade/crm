@@ -98,6 +98,7 @@ STATUSY: dict[str, tuple[str, ...]] = {
 	),
 	"Dotacja": (
 		"Nie rozpoczęto",
+		"Dokumenty w przygotowaniu",
 		"Wniosek złożony",
 		"Uzupełnienie",
 		"Decyzja pozytywna",
@@ -123,6 +124,7 @@ KOLORY: dict[str, dict[str, str]] = {
 	},
 	"Dotacja": {
 		"Nie rozpoczęto": "gray",
+		"Dokumenty w przygotowaniu": "blue",
 		"Wniosek złożony": "blue",
 		"Uzupełnienie": "blue",
 		"Decyzja pozytywna": "lime",
