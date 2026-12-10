@@ -833,27 +833,29 @@ def _rozwin_filtr_kategorii(filters: dict, kategorie: tuple[dict, dict] | None) 
 
 
 def _dolacz_kategorie_leadow(
-	data: list, columns: list, kategorie: tuple[dict, dict], wybrane: list[str] | None = None
+	data: list, kategorie: tuple[dict, dict], wybrane: list[str] | None = None
 ) -> None:
 	"""Dopisuje `_kategoria` (kategoria glowna) i `_handlowiec_terenu` do wierszy listy
-	leadow oraz kolumne "Handlowiec terenu" zaraz po `lead_owner` (inaczej na koncu).
-	Przy aktywnym filtrze (`wybrane`) handlowiec terenu to najlepszy z wybranych kategorii,
-	bez filtra najlepszy ogolnie. Kolumna powstaje tylko w odpowiedzi; klucz przysylany z
-	powrotem przez klienta wycina `_odfiltruj_niedozwolone_*`."""
+	leadow. Przy aktywnym filtrze (`wybrane`) handlowiec terenu to najlepszy z wybranych
+	kategorii, bez filtra najlepszy ogolnie. Kolumna "Handlowiec terenu" jest zwykla kolumna
+	widoku (ops#453: uzytkownik ja usuwa i przesuwa, jest w `default_list_data`); jej klucz
+	przezywa `_odfiltruj_niedozwolone_*` tylko dla rol z `moze_widziec`."""
 	mapa, nazwy = kategorie
 	for d in data:
 		ks = mapa.get(d.get("name")) or {}
 		d["_kategoria"] = next(iter(ks), "")
 		pasujace = [k for k in (wybrane or ks) if k in ks]
 		d[KLUCZ_HANDLOWCA_TERENU] = nazwy.get(ks[pasujace[0]], "") if pasujace else ""
-	kolumna = {
-		"label": _("Handlowiec terenu"),
-		"key": KLUCZ_HANDLOWCA_TERENU,
-		"type": "Data",
-		"width": "10rem",
-	}
-	indeks = next((i for i, c in enumerate(columns) if c.get("key") == "lead_owner"), None)
-	columns.insert(len(columns) if indeks is None else indeks + 1, kolumna)
+
+
+def _pola_listy_dozwolone(doctype: str) -> set[str]:
+	"""Klucze kolumn i wierszy listy dostepne biezacemu uzytkownikowi: pola z odczytem
+	permlevel, pseudo-pola listy oraz (ops#453) `_handlowiec_terenu` na CRM Lead dla rol
+	z `moze_widziec`. Jeden zbior dla `get_data` i `pola_dozwolone` (okno "Kolumny")."""
+	dozwolone = _pola_dozwolone(doctype) | _POLA_LISTY_ZAWSZE_DOZWOLONE
+	if doctype == "CRM Lead" and moze_widziec(frappe.get_roles()):
+		dozwolone = dozwolone | {KLUCZ_HANDLOWCA_TERENU}
+	return dozwolone
 
 
 def _odfiltruj_niedozwolone_klucze(doctype: str, klucze: list) -> list:
@@ -861,7 +863,7 @@ def _odfiltruj_niedozwolone_klucze(doctype: str, klucze: list) -> list:
 	tych, do ktorych biezacy uzytkownik nie ma odczytu na poziomie permlevel
 	(issue #117), pseudo-pola listy (`_POLA_LISTY_ZAWSZE_DOZWOLONE`) zawsze
 	przezywaja. Kolejnosc zachowana."""
-	dozwolone = _pola_dozwolone(doctype) | _POLA_LISTY_ZAWSZE_DOZWOLONE
+	dozwolone = _pola_listy_dozwolone(doctype)
 	return [klucz for klucz in klucze if klucz in dozwolone]
 
 
@@ -870,7 +872,7 @@ def _odfiltruj_niedozwolone_kolumny(doctype: str, columns: list) -> list:
 	(lista dictow z kluczem "key"), zeby handlowiec dostal calkowity brak
 	naglowka kolumny pola permlevel > 0 (np. "Przypisany CC" na CRM Lead),
 	nie tylko pusta wartosc w komorkach (issue #117)."""
-	dozwolone = _pola_dozwolone(doctype) | _POLA_LISTY_ZAWSZE_DOZWOLONE
+	dozwolone = _pola_listy_dozwolone(doctype)
 	return [column for column in columns if column.get("key") in dozwolone]
 
 
@@ -1735,7 +1737,7 @@ def get_data(
 		# grupowanym po "reference_name" (nie N+1 per wiersz). `rows` samo w
 		# sobie zostaje nietkniete, bo jest zwracane wprost do frontendu.
 		chce_licznik_komentarzy = "_comment_count" in rows
-		sql_rows = [row for row in rows if row != "_comment_count"]
+		sql_rows = [row for row in rows if row not in ("_comment_count", KLUCZ_HANDLOWCA_TERENU)]
 
 		# VOLTEO (ops#357): "_klient" (kolumna "Klient" listy Zadan) tez nie jest
 		# DocFieldem. Wycinamy go z pol SQL, a gdy kolumna jest w widoku,
@@ -1767,7 +1769,7 @@ def get_data(
 		data = parse_list_data(data, doctype)
 		_dolacz_podzadania_szans(doctype, data)
 		if kategorie is not None:
-			_dolacz_kategorie_leadow(data, columns, kategorie, wybrane_kategorie)
+			_dolacz_kategorie_leadow(data, kategorie, wybrane_kategorie)
 
 		if chce_licznik_komentarzy:
 			nazwy = [d.get("name") for d in data if d.get("name")]
@@ -2656,11 +2658,10 @@ def pola_dozwolone(doctype: str) -> list[str]:
 	zostawala pusta zamiast wcale sie nie pojawic. Ten endpoint zwraca
 	dokladnie ten sam zbior nazw, ktory `_odfiltruj_niedozwolone_kolumny`
 	uzywa do wycinania kolumn w `get_data`
-	(`_pola_dozwolone(doctype) | _POLA_LISTY_ZAWSZE_DOZWOLONE`), zeby lista
+	(`_pola_listy_dozwolone`), zeby lista
 	"Dodaj kolumne" byla spojna z tym, co faktycznie trafi do danych.
 	"""
 	if not frappe.has_permission(doctype, "read"):
 		frappe.throw(_("Brak uprawnień"), frappe.PermissionError)
 
-	dozwolone = _pola_dozwolone(doctype) | _POLA_LISTY_ZAWSZE_DOZWOLONE
-	return sorted(dozwolone)
+	return sorted(_pola_listy_dozwolone(doctype))

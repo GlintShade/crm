@@ -41,6 +41,7 @@
                     </template>
                   </Button>
                   <Button
+                    v-if="!kolumnaChroniona(doctype, element.key)"
                     variant="ghost"
                     class="!h-5 w-5 !p-1"
                     @click="removeColumn(element)"
@@ -145,6 +146,7 @@ import DragIcon from '@/components/Icons/DragIcon.vue'
 import ReloadIcon from '@/components/Icons/ReloadIcon.vue'
 import Autocomplete from '@/components/frappe-ui/Autocomplete.vue'
 import { isTouchScreenDevice } from '@/utils'
+import { kolumnaChroniona, pseudokolumnyDoDodania } from '@/utils/kolumnyListy'
 import { getMeta } from '@/stores/meta'
 import { createResource, Popover } from 'frappe-ui'
 import Draggable from 'vuedraggable'
@@ -238,6 +240,7 @@ const fields = computed(() => {
   // zostaje w `etykietaOryginalna`, zeby do zapisanego widoku trafial ten sam
   // label co dotychczas.
   return dostepnePola
+    .concat(pseudokolumnyDoDodania(props.doctype, dozwolonePola.data, columns.value))
     .filter((field) => {
       return (
         !columns.value.find((column) => column.key === field.fieldname) &&
