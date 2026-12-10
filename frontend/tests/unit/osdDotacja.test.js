@@ -19,9 +19,10 @@ describe('osdDotacja', () => {
       ])
     })
 
-    it('Dotacja has the 6 owner-specified statuses in order', () => {
+    it('Dotacja has the 7 owner-specified statuses in order', () => {
       expect(STATUSY.Dotacja).toEqual([
         'Nie rozpoczęto',
+        'Dokumenty w przygotowaniu',
         'Wniosek złożony',
         'Uzupełnienie',
         'Decyzja pozytywna',
@@ -69,7 +70,7 @@ describe('osdDotacja', () => {
     })
 
     it('in-progress Dotacja statuses are blue', () => {
-      for (const status of ['Wniosek złożony', 'Uzupełnienie']) {
+      for (const status of ['Dokumenty w przygotowaniu', 'Wniosek złożony', 'Uzupełnienie']) {
         expect(KOLORY.Dotacja[status]).toBe('blue')
       }
     })
