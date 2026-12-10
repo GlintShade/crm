@@ -36,6 +36,24 @@ KLUCZ_REGULY: dict[str, str] = {
 }
 """Klucz wiersza `Volteo Automatyzacja` (typ „Zadanie”) dla kazdego rodzaju audytu."""
 
+RODZAJ_WELCOME: str = "welcome"
+"""Rodzaj zadania "Welcome Call" po podpisaniu umowy (ops#454), obok rodzajow audytu.
+Celowo poza `RODZAJE`/`KLUCZ_REGULY`: ma dwie reguly (dwa wyzwalacze), nie jedna."""
+
+REGULA_WELCOME_AUTENTI: str = "zadanie_welcome_call_autenti"
+"""Regula `Volteo Automatyzacja` (typ "Zadanie"): umowa podpisana w Autenti (OZE i CP)."""
+
+REGULA_WELCOME_STATUS: str = "zadanie_welcome_call_status"
+"""Regula `Volteo Automatyzacja` (typ "Zadanie"): reczna zmiana statusu szansy na
+`STATUS_UMOWA_PODPISANA` (awans wykonany przez automatyzacje jej nie uruchamia)."""
+
+STATUS_UMOWA_PODPISANA: str = "Umowa Podpisana"
+"""Krok procesu OZE (`crm.volteo_pipeline.PIPELINE_OZE`), ktory wyzwala `REGULA_WELCOME_STATUS`."""
+
+PREFIKS_WELCOME: str = "Welcome Call: "
+"""Poczatek tytulu zadania Welcome Call; deduplikacja szuka po nim, nie po calym tytule,
+bo nazwa klienta na szansie moze sie zmienic miedzy wyzwalaczami."""
+
 STATUSY_ZAMKNIETE: tuple[str, ...] = ("Done", "Canceled")
 """Statusy `CRM Task`, ktore NIE licza sie jako otwarte zadanie do deduplikacji:
 ponowne przeslanie audytu, gdy stare zadanie jest juz Done/Canceled, tworzy nowe."""
@@ -44,8 +62,11 @@ ponowne przeslanie audytu, gdy stare zadanie jest juz Done/Canceled, tworzy nowe
 def tytul_zadania(rodzaj: str, klient: str) -> str:
 	"""Tytul zadania: „Audyt OZE: {klient}” albo „Audyt CP: {klient}”.
 
+	Rodzaj `RODZAJ_WELCOME` daje „Welcome Call: {klient}” (ops#454).
 	Nieznany `rodzaj` daje `ValueError`.
 	"""
+	if rodzaj == RODZAJ_WELCOME:
+		return f"{PREFIKS_WELCOME}{klient}"
 	if rodzaj not in ETYKIETA_RODZAJU:
 		raise ValueError(f"Nieznany rodzaj audytu: {rodzaj!r}")
 	return f"Audyt {ETYKIETA_RODZAJU[rodzaj]}: {klient}"
@@ -55,8 +76,14 @@ def opis_zadania_html(rodzaj: str, klient: str, deal: str, autor: str) -> str:
 	"""Opis zadania (HTML, pole Text Editor): jedno zdanie po polsku, informujace kto,
 	co i dla ktorej szansy przeslal do weryfikacji.
 
+	Rodzaj `RODZAJ_WELCOME`: umowa podpisana, zadzwon z powitaniem (`autor` nieuzywany).
 	Nieznany `rodzaj` daje `ValueError`.
 	"""
+	if rodzaj == RODZAJ_WELCOME:
+		return (
+			f"<p>Umowa szansy <b>{deal}</b> (klient: <b>{klient}</b>) została podpisana. "
+			"Zadzwoń do klienta z powitaniem.</p>"
+		)
 	if rodzaj not in ETYKIETA_RODZAJU:
 		raise ValueError(f"Nieznany rodzaj audytu: {rodzaj!r}")
 	etykieta = ETYKIETA_RODZAJU[rodzaj]
@@ -115,6 +142,19 @@ def filtr_duplikatu(deal: str, odbiorca: str, tytul: str) -> dict:
 		"assigned_to": odbiorca,
 		"title": tytul,
 		"status": ["not in", list(STATUSY_ZAMKNIETE)],
+	}
+
+
+def filtr_duplikatu_welcome(deal: str, odbiorca: str) -> dict:
+	"""Filtr deduplikacji Welcome Call (ops#454): czy odbiorca ma JAKIEKOLWIEK zadanie
+	Welcome Call dla tej szansy, takze zamkniete. Jedno zadanie na szanse i odbiorce
+	na zawsze, niezaleznie od wyzwalacza (Autenti czy status) i od zmiany nazwy klienta.
+	"""
+	return {
+		"reference_doctype": "CRM Deal",
+		"reference_docname": deal,
+		"assigned_to": odbiorca,
+		"title": ["like", f"{PREFIKS_WELCOME}%"],
 	}
 
 
