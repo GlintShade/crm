@@ -1,5 +1,20 @@
 <template>
   <ListFooter v-model="pageLengthCount" :options="options">
+    <template v-if="pokazZamrozenie" #left>
+      <div class="flex items-center gap-3">
+        <TabButtons
+          v-model="pageLengthCount"
+          :buttons="(options.pageLengthOptions || [20, 50, 100]).map((o) => ({ label: o, value: o }))"
+        />
+        <label
+          class="flex cursor-pointer items-center gap-1.5 text-base text-ink-gray-7"
+          :title="__('Pierwsze 3 kolumny zostają na miejscu przy przewijaniu w bok')"
+        >
+          <Switch v-model="zamroz" size="sm" />
+          <span class="whitespace-nowrap">{{ __('Zamroź kolumny') }}</span>
+        </label>
+      </div>
+    </template>
     <template #right>
       <div v-if="options.grupy" class="flex items-center gap-1 text-base text-ink-gray-5">
         {{ __('na grupę') }} &middot;
@@ -22,8 +37,9 @@
 // ListFooter (frontend/node_modules/frappe-ui/src/components/ListView/ListFooter.vue)
 // osadza gołe literały "Load More" / "of" bez __(), więc katalog pl.po nie może
 // ich przechwycić. Slot "left" (TabButtons z page-length) zostaje domyślny z
-// frappe-ui - nie jest tu nadpisywany.
-import { Button, ListFooter } from 'frappe-ui'
+// frappe-ui, chyba że lista poda `pokazZamrozenie` (ops#463, tylko leady): wtedy
+// slot "left" to te same przyciski 20 / 50 / 100 plus przełącznik "Zamroź kolumny".
+import { Button, ListFooter, Switch, TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
 const props = defineProps({
@@ -39,7 +55,10 @@ const props = defineProps({
       pageLengthOptions: [20, 50, 100],
     }),
   },
+  pokazZamrozenie: { type: Boolean, default: false },
 })
+
+const zamroz = defineModel('zamroz', { type: Boolean, default: false })
 
 const emit = defineEmits(['update:modelValue', 'loadMore'])
 

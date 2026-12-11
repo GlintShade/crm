@@ -1,233 +1,239 @@
 <template>
   <ListView
-    :class="$attrs.class"
+    :class="[$attrs.class, 'lista-leadow', klasyZamrozenia]"
+    :style="zmienneZamrozenia"
     :columns="columns"
     :rows="rows"
     :options="listOptions"
     row-key="name"
     @update:selections="(selections) => emit('selectionsChanged', selections)"
   >
-    <ListHeader
-      class="sm:mx-5 mx-3"
-      @columnWidthUpdated="emit('columnWidthUpdated')"
-    >
-      <ListHeaderItem
-        v-for="column in columns"
-        :key="column.key"
-        :item="naglowekWyrownany(column)"
-        @columnWidthUpdated="onColumnWidthUpdated"
-      >
-        <Button
-          v-if="column.key == '_liked_by'"
-          variant="ghosted"
-          class="!h-4"
-          :class="isLikeFilterApplied ? 'fill-red-500' : 'fill-white'"
-          @click="() => emit('applyLikeFilter')"
-        >
-          <HeartIcon class="h-4 w-4" />
-        </Button>
-        <div
-          v-else-if="column.label === 'Komentarze'"
-          class="flex items-center text-ink-gray-5"
-          :title="__('Notatki')"
-        >
-          <CommentIcon class="h-4 w-4" />
-        </div>
-        <div
-          v-else-if="column.key === 'custom_czas_do_kontaktu'"
-          class="flex items-center text-ink-gray-5"
-          :title="__('Czas do pierwszego kontaktu')"
-        >
-          <FeatherIcon name="clock" class="h-4 w-4" />
-        </div>
-        <div
-          v-else-if="column.key === 'custom_proby_kontaktu'"
-          class="flex items-center text-ink-gray-5"
-          :title="__('Próby kontaktu')"
-        >
-          <FeatherIcon name="phone-outgoing" class="h-4 w-4" />
-        </div>
-      </ListHeaderItem>
-    </ListHeader>
     <ListRows
-      v-slot="{ column, item, row }"
       :rows="rows"
       doctype="CRM Lead"
       :rowClass="klasaWierszaLeada"
       wirtualne
     >
-      <ListRowItem :item="item" :align="column.align" class="overflow-hidden">
-        <template #prefix>
-          <div
-            v-if="column.key === '_assign'"
-            class="flex items-center truncate"
+      <template #naglowek>
+        <div ref="naglowekEl" class="naglowek-leadow sticky top-0 z-[3] bg-surface-base pb-2">
+          <ListHeader
+            class="!mb-0"
+            @columnWidthUpdated="emit('columnWidthUpdated')"
           >
-            <MultipleAvatar :avatars="item" size="sm" />
-          </div>
-          <!-- VOLTEO (issue #99): "status" jest teraz zawsze edytowana
-               inline (patrz galaz KOLUMNY_INLINE w #default nizej), wiec ta
-               galaz musi wygrac PRZED starym prefixem-indykatorem ponizej,
-               ktory teraz obsluguje juz tylko kolumny spoza KOLUMNY_INLINE. -->
-          <div
-            v-else-if="KOLUMNY_INLINE.has(column.key)"
-            :class="{ hidden: KOLUMNY_WYSRODKOWANE.has(column.key) }"
-          />
-          <div v-else-if="column.key === 'status'">
-            <IndicatorIcon :class="item.color" />
-          </div>
-          <div v-else-if="column.key === 'lead_name'">
-            <Avatar
-              v-if="item.label"
-              class="flex items-center"
-              :image="item.image"
-              :label="item.image_label"
-              size="sm"
-            />
-          </div>
-          <!-- b83: lead_owner jest w KOLUMNY_INLINE, awatar handlowca
-               rysuje teraz LeadInlineCell.vue (prefix Linku albo widok
-               tylko do odczytu dla D2D), stad brak osobnej galezi tutaj. -->
-          <div v-else-if="column.key === 'custom_cc'">
-            <Avatar
-              v-if="item.full_name"
-              class="flex items-center"
-              :image="item.user_image"
-              :label="item.full_name"
-              size="sm"
-            />
-          </div>
-          <div v-else-if="column.key === 'mobile_no' && item">
-            <PhoneIcon class="h-4 w-4" />
-          </div>
-        </template>
-        <template #default="{ label }">
-          <div v-if="column.label === 'Szczegóły'" class="flex items-center">
-            <Button
-              variant="outline"
-              size="sm"
-              class="w-fit"
-              @click.stop.prevent="() => goToLead(row)"
+            <ListHeaderItem
+              v-for="column in columns"
+              :key="column.key"
+              :item="naglowekWyrownany(column)"
+              @columnWidthUpdated="onColumnWidthUpdated"
             >
-              {{ __('Szczegóły') }}
-            </Button>
-          </div>
-          <div
-            v-else-if="column.label === 'Komentarze'"
-            class="flex cursor-pointer items-center gap-1 text-ink-gray-6"
-            @click.stop.prevent="() => openComments(row)"
-          >
-            <CommentIcon class="h-4 w-4" />
-            <span v-if="item">{{ item }}</span>
-          </div>
-          <LeadInlineCell
-            v-else-if="KOLUMNY_INLINE.has(column.key)"
-            :row="row"
-            :column="column"
-            :item="item"
-            @saved="(patch) => onInlineSaved(row, patch)"
-          />
-          <div
-            v-else-if="
-              [
-                'modified',
-                'creation',
-                'first_response_time',
-                'first_responded_on',
-                'response_by',
-              ].includes(column.key)
-            "
-            class="truncate text-base"
-          >
-            <Tooltip :text="item.label">
-              <div>{{ item.timeAgo }}</div>
-            </Tooltip>
-          </div>
-          <div v-else-if="column.key === '_liked_by'">
-            <Button
-              v-if="column.key == '_liked_by'"
-              variant="ghosted"
-              :class="isLiked(item) ? 'fill-red-500' : 'fill-white'"
-              @click.stop.prevent="
-                () =>
-                  emit('likeDoc', {
-                    name: row.name,
-                    liked: isLiked(item),
-                  })
+              <Button
+                v-if="column.key == '_liked_by'"
+                variant="ghosted"
+                class="!h-4"
+                :class="isLikeFilterApplied ? 'fill-red-500' : 'fill-white'"
+                @click="() => emit('applyLikeFilter')"
+              >
+                <HeartIcon class="h-4 w-4" />
+              </Button>
+              <div
+                v-else-if="column.label === 'Komentarze'"
+                class="flex items-center text-ink-gray-5"
+                :title="__('Notatki')"
+              >
+                <CommentIcon class="h-4 w-4" />
+              </div>
+              <div
+                v-else-if="column.key === 'custom_czas_do_kontaktu'"
+                class="flex items-center text-ink-gray-5"
+                :title="__('Czas do pierwszego kontaktu')"
+              >
+                <FeatherIcon name="clock" class="h-4 w-4" />
+              </div>
+              <div
+                v-else-if="column.key === 'custom_proby_kontaktu'"
+                class="flex items-center text-ink-gray-5"
+                :title="__('Próby kontaktu')"
+              >
+                <FeatherIcon name="phone-outgoing" class="h-4 w-4" />
+              </div>
+            </ListHeaderItem>
+          </ListHeader>
+        </div>
+      </template>
+      <template #default="{ column, item, row }">
+        <ListRowItem :item="item" :align="column.align" class="overflow-hidden">
+          <template #prefix>
+            <div
+              v-if="column.key === '_assign'"
+              class="flex items-center truncate"
+            >
+              <MultipleAvatar :avatars="item" size="sm" />
+            </div>
+            <!-- VOLTEO (issue #99): "status" jest teraz zawsze edytowana
+                 inline (patrz galaz KOLUMNY_INLINE w #default nizej), wiec ta
+                 galaz musi wygrac PRZED starym prefixem-indykatorem ponizej,
+                 ktory teraz obsluguje juz tylko kolumny spoza KOLUMNY_INLINE. -->
+            <div
+              v-else-if="KOLUMNY_INLINE.has(column.key)"
+              :class="{ hidden: KOLUMNY_WYSRODKOWANE.has(column.key) }"
+            />
+            <div v-else-if="column.key === 'status'">
+              <IndicatorIcon :class="item.color" />
+            </div>
+            <div v-else-if="column.key === 'lead_name'">
+              <Avatar
+                v-if="item.label"
+                class="flex items-center"
+                :image="item.image"
+                :label="item.image_label"
+                size="sm"
+              />
+            </div>
+            <!-- b83: lead_owner jest w KOLUMNY_INLINE, awatar handlowca
+                 rysuje teraz LeadInlineCell.vue (prefix Linku albo widok
+                 tylko do odczytu dla D2D), stad brak osobnej galezi tutaj. -->
+            <div v-else-if="column.key === 'custom_cc'">
+              <Avatar
+                v-if="item.full_name"
+                class="flex items-center"
+                :image="item.user_image"
+                :label="item.full_name"
+                size="sm"
+              />
+            </div>
+            <div v-else-if="column.key === 'mobile_no' && item">
+              <PhoneIcon class="h-4 w-4" />
+            </div>
+          </template>
+          <template #default="{ label }">
+            <div v-if="column.label === 'Szczegóły'" class="flex items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                class="w-fit"
+                @click.stop.prevent="() => goToLead(row)"
+              >
+                {{ __('Szczegóły') }}
+              </Button>
+            </div>
+            <div
+              v-else-if="column.label === 'Komentarze'"
+              class="flex cursor-pointer items-center gap-1 text-ink-gray-6"
+              @click.stop.prevent="() => openComments(row)"
+            >
+              <CommentIcon class="h-4 w-4" />
+              <span v-if="item">{{ item }}</span>
+            </div>
+            <LeadInlineCell
+              v-else-if="KOLUMNY_INLINE.has(column.key)"
+              :row="row"
+              :column="column"
+              :item="item"
+              @saved="(patch) => onInlineSaved(row, patch)"
+            />
+            <div
+              v-else-if="
+                [
+                  'modified',
+                  'creation',
+                  'first_response_time',
+                  'first_responded_on',
+                  'response_by',
+                ].includes(column.key)
               "
+              class="truncate text-base"
             >
-              <HeartIcon class="h-4 w-4" />
-            </Button>
-          </div>
-          <div
-            v-else-if="column.key === 'sla_status'"
-            class="truncate text-base"
-          >
-            <Badge
-              v-if="item.value"
-              :variant="'subtle'"
-              :theme="item.color"
-              size="md"
-              :label="item.value"
-            />
-          </div>
-          <div
-            v-else-if="column.key === 'custom_zasady_dotacji'"
-            class="truncate text-base"
-          >
-            <Badge
-              v-if="item.label"
-              variant="subtle"
-              :theme="item.color"
-              size="md"
-              :label="item.label"
-            />
-          </div>
-          <div
-            v-else-if="
-              column.key === 'custom_posiadane_produkty' ||
-              column.key === 'custom_produkt_procesu'
-            "
-            class="flex flex-wrap items-center gap-1 overflow-hidden py-1"
-          >
-            <Badge
-              v-for="token in item"
-              :key="token"
-              variant="subtle"
-              :theme="column.key === 'custom_posiadane_produkty' ? 'blue' : 'orange'"
-              size="sm"
-              :label="token"
-            />
-          </div>
-          <div
-            v-else-if="column.key === 'custom_uwagi_import'"
-            class="flex cursor-pointer items-center truncate text-base"
-            @click.stop.prevent="() => openUwagi(row)"
-          >
-            <span v-if="item" class="truncate">{{ pierwszaLiniaUwag(item) }}</span>
-          </div>
-          <div v-else-if="column.type === 'Check'">
-            <FormControl
-              type="checkbox"
-              :modelValue="item"
+              <Tooltip :text="item.label">
+                <div>{{ item.timeAgo }}</div>
+              </Tooltip>
+            </div>
+            <div v-else-if="column.key === '_liked_by'">
+              <Button
+                v-if="column.key == '_liked_by'"
+                variant="ghosted"
+                :class="isLiked(item) ? 'fill-red-500' : 'fill-white'"
+                @click.stop.prevent="
+                  () =>
+                    emit('likeDoc', {
+                      name: row.name,
+                      liked: isLiked(item),
+                    })
+                "
+              >
+                <HeartIcon class="h-4 w-4" />
+              </Button>
+            </div>
+            <div
+              v-else-if="column.key === 'sla_status'"
+              class="truncate text-base"
+            >
+              <Badge
+                v-if="item.value"
+                :variant="'subtle'"
+                :theme="item.color"
+                size="md"
+                :label="item.value"
+              />
+            </div>
+            <div
+              v-else-if="column.key === 'custom_zasady_dotacji'"
+              class="truncate text-base"
+            >
+              <Badge
+                v-if="item.label"
+                variant="subtle"
+                :theme="item.color"
+                size="md"
+                :label="item.label"
+              />
+            </div>
+            <div
+              v-else-if="
+                column.key === 'custom_posiadane_produkty' ||
+                column.key === 'custom_produkt_procesu'
+              "
+              class="flex flex-wrap items-center gap-1 overflow-hidden py-1"
+            >
+              <Badge
+                v-for="token in item"
+                :key="token"
+                variant="subtle"
+                :theme="column.key === 'custom_posiadane_produkty' ? 'blue' : 'orange'"
+                size="sm"
+                :label="token"
+              />
+            </div>
+            <div
+              v-else-if="column.key === 'custom_uwagi_import'"
+              class="flex cursor-pointer items-center truncate text-base"
+              @click.stop.prevent="() => openUwagi(row)"
+            >
+              <span v-if="item" class="truncate">{{ pierwszaLiniaUwag(item) }}</span>
+            </div>
+            <div v-else-if="column.type === 'Check'">
+              <FormControl
+                type="checkbox"
+                :modelValue="item"
+                :disabled="true"
+                class="text-ink-gray-9"
+              />
+            </div>
+            <RatingInput
+              v-else-if="column.type === 'Rating'"
+              :value="item"
+              class="!opacity-100 flex-nowrap overflow-auto"
               :disabled="true"
-              class="text-ink-gray-9"
+              :max="column.options || 5"
             />
-          </div>
-          <RatingInput
-            v-else-if="column.type === 'Rating'"
-            :value="item"
-            class="!opacity-100 flex-nowrap overflow-auto"
-            :disabled="true"
-            :max="column.options || 5"
-          />
-          <div v-else-if="column.key === 'mobile_no' && label" class="truncate text-base">
-            <TelefonLink :numer="getLabel(label, column)" />
-          </div>
-          <div v-else-if="label" class="truncate text-base">
-            {{ getLabel(label, column) }}
-          </div>
-        </template>
-      </ListRowItem>
+            <div v-else-if="column.key === 'mobile_no' && label" class="truncate text-base">
+              <TelefonLink :numer="getLabel(label, column)" />
+            </div>
+            <div v-else-if="label" class="truncate text-base">
+              {{ getLabel(label, column) }}
+            </div>
+          </template>
+        </ListRowItem>
+      </template>
     </ListRows>
     <ListSelectBanner v-if="canSelectRows">
       <template #actions="{ selections, unselectAll }">
@@ -242,6 +248,8 @@
   <ListFooterVolteo
     v-if="pageLengthCount"
     v-model="pageLengthCount"
+    v-model:zamroz="zamrozenie"
+    pokazZamrozenie
     class="border-t sm:px-5 px-3 py-2"
     :options="{
       rowCount: options.rowCount,
@@ -317,7 +325,14 @@ import {
 } from 'frappe-ui'
 import { sessionStore } from '@/stores/session'
 import { usersStore } from '@/stores/users'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
+import { useStorage, useResizeObserver } from '@vueuse/core'
+import { isMobileView } from '@/composables/settings'
+import {
+  przesunieciaKolumn,
+  zmiennePrzesuniec,
+  ileZamrozic,
+} from '@/utils/zamrozKolumny'
 import { klasaWierszaLeada } from '@/utils/kategorieHandlowcow'
 
 // Kolumny CC z ikona w naglowku i kontrolka wypelniajaca komorke: naglowek
@@ -528,6 +543,40 @@ function selectionText(n) {
     : __('Zaznaczono {0} wierszy', [n])
 }
 
+// ops#463: zamrozenie pierwszych 3 kolumn (na telefonie 1) i kolumny checkboxa.
+// Przelacznik w stopce, stan w przegladarce, domyslnie wlaczony (decyzja Jana).
+// Offsety `left` mierzone z siatki naglowka, wiec pasuja do kazdego wiersza,
+// takze po zmianie szerokosci albo zestawu kolumn.
+const zamrozenie = useStorage('volteo_leady_zamroz_kolumny', true)
+const naglowekEl = ref(null)
+const przesuniecia = ref([])
+const ileKolumn = computed(() =>
+  ileZamrozic(isMobileView.value, canSelectRows.value),
+)
+function zmierzKolumny() {
+  const siatka = naglowekEl.value?.querySelector('.grid')
+  if (!siatka) return
+  const s = getComputedStyle(siatka)
+  przesuniecia.value = przesunieciaKolumn(
+    s.gridTemplateColumns,
+    s.columnGap,
+    s.paddingLeft,
+    ileKolumn.value,
+  )
+}
+useResizeObserver(naglowekEl, zmierzKolumny)
+watch(
+  () => [props.columns, ileKolumn.value, zamrozenie.value],
+  () => nextTick(zmierzKolumny),
+  { deep: true },
+)
+const klasyZamrozenia = computed(() =>
+  zamrozenie.value && przesuniecia.value.length
+    ? ['zamrozone', `zamroz-${przesuniecia.value.length}`]
+    : [],
+)
+const zmienneZamrozenia = computed(() => zmiennePrzesuniec(przesuniecia.value))
+
 const listOptions = computed(() => ({
   selectable: canSelectRows.value,
   showTooltip: props.options.showTooltip,
@@ -558,5 +607,105 @@ const listOptions = computed(() => ({
 }
 :deep(.lead-wymaga-uwagi.bg-surface-gray-2:hover) {
   background-color: var(--surface-gray-3);
+}
+/* ops#463: naglowek jest wewnatrz kontenera przewijania (slot `naglowek` w ListRows),
+   wiec lista ma szerokosc ekranu, a w bok przewija sam kontener wierszy. */
+:deep(.lista-leadow) {
+  width: 100%;
+}
+.naglowek-leadow :deep(.grid) {
+  --zt: var(--surface-gray-2);
+}
+/* Tlo przypietej komorki = tlo wiersza w danym stanie (te same tokeny co wiersz). */
+:deep(.zamrozone [data-index] > *) {
+  --zt: var(--surface-base);
+}
+:deep(.zamrozone [data-index] > :hover) {
+  --zt: var(--surface-sidebar);
+}
+:deep(.zamrozone [data-index] > .lead-wymaga-uwagi) {
+  --zt: var(--surface-red-2);
+}
+:deep(.zamrozone [data-index] > .lead-wymaga-uwagi:hover) {
+  --zt: var(--surface-red-3);
+}
+:deep(.zamrozone [data-index] > .bg-surface-gray-2) {
+  --zt: var(--surface-gray-2);
+}
+:deep(.zamrozone [data-index] > .bg-surface-gray-2:hover) {
+  --zt: var(--surface-gray-3);
+}
+:deep(.zamrozone .kat-priorytet) {
+  --zp1: #e2ab12;
+}
+:deep(.zamrozone .kat-standard) {
+  --zp1: #ffffff;
+  --zp2: #3b4252;
+}
+:deep(.zamrozone .kat-nie-umawiac) {
+  --zp1: #6f7783;
+}
+/* Kolor stanu (--zt) lezy na nieprzezroczystym --surface-base: w ciemnym motywie
+   --surface-sidebar (najechanie) jest przezroczysty. Cien w lewo zakrywa odstep
+   siatki (1rem) przed komorka, zeby przewijana tresc nie przeswitywala miedzy
+   przypietymi kolumnami. */
+:deep(.zamroz-1 .grid.items-center.gap-4 > :nth-child(-n + 1)),
+:deep(.zamroz-2 .grid.items-center.gap-4 > :nth-child(-n + 2)),
+:deep(.zamroz-3 .grid.items-center.gap-4 > :nth-child(-n + 3)),
+:deep(.zamroz-4 .grid.items-center.gap-4 > :nth-child(-n + 4)) {
+  position: sticky;
+  z-index: 1;
+  background-color: var(--surface-base);
+  background-image: linear-gradient(var(--zt, transparent), var(--zt, transparent));
+  box-shadow:
+    -1rem 0 0 0 var(--zt, transparent),
+    -1rem 0 0 0 var(--surface-base);
+}
+/* Siatka wiersza ma items-center, wiec komorka jest tak wysoka jak jej tresc, a wyzsze
+   pola przewijanych kolumn (h-7) wystawalyby nad i pod nia. Przypieta komorka wiersza
+   zajmuje cala wysokosc wiersza, tresc zostaje wysrodkowana. */
+:deep(.zamroz-1 [data-index] .grid.items-center.gap-4 > :nth-child(-n + 1)),
+:deep(.zamroz-2 [data-index] .grid.items-center.gap-4 > :nth-child(-n + 2)),
+:deep(.zamroz-3 [data-index] .grid.items-center.gap-4 > :nth-child(-n + 3)),
+:deep(.zamroz-4 [data-index] .grid.items-center.gap-4 > :nth-child(-n + 4)) {
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+}
+/* Pierwsza komorka niesie pasek kategorii (4px, Standard z linia 1px) na lewej
+   krawedzi wiersza, 0.5rem przed nia (px-2), bo pasek wiersza przewija sie w bok. */
+:deep(.zamrozone .grid.items-center.gap-4 > :nth-child(1)) {
+  left: var(--zl1);
+  box-shadow:
+    calc(5px - 0.5rem) 0 0 0 var(--zt, transparent),
+    calc(5px - 0.5rem) 0 0 0 var(--surface-base),
+    calc(4px - 0.5rem) 0 0 0 var(--zp2, var(--zt, transparent)),
+    calc(4px - 0.5rem) 0 0 0 var(--surface-base),
+    -0.5rem 0 0 0 var(--zp1, var(--zt, transparent)),
+    -0.5rem 0 0 0 var(--surface-base),
+    -1rem 0 0 0 var(--zt, transparent),
+    -1rem 0 0 0 var(--surface-base);
+}
+:deep(.zamrozone .grid.items-center.gap-4 > :nth-child(2)) {
+  left: var(--zl2);
+}
+:deep(.zamrozone .grid.items-center.gap-4 > :nth-child(3)) {
+  left: var(--zl3);
+}
+:deep(.zamrozone .grid.items-center.gap-4 > :nth-child(4)) {
+  left: var(--zl4);
+}
+/* Linia za ostatnia przypieta kolumna oddziela ja od kolumn, ktore wjezdzaja pod spod. */
+:deep(.zamroz-1 .grid.items-center.gap-4 > :nth-child(1)),
+:deep(.zamroz-2 .grid.items-center.gap-4 > :nth-child(2)),
+:deep(.zamroz-3 .grid.items-center.gap-4 > :nth-child(3)),
+:deep(.zamroz-4 .grid.items-center.gap-4 > :nth-child(4)) {
+  border-right: 1px solid var(--outline-gray-2);
+}
+/* Naglowek grupy ("Grupuj wg") zostaje przy lewej krawedzi. */
+:deep(.zamrozone .grupa-naglowek > :first-child) {
+  position: sticky;
+  left: 0;
+  width: max-content;
 }
 </style>
