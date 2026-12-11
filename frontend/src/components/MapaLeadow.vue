@@ -275,7 +275,7 @@ import {
   stylPinezki,
 } from '@/utils/mapaPinezka'
 import { useKategoriaFiltr } from '@/composables/useKategoriaFiltr'
-import { KATEGORIE, kolorKategorii } from '@/utils/kategorieHandlowcow'
+import { KATEGORIE, kolorKategorii, terenyDoNarysowania } from '@/utils/kategorieHandlowcow'
 import {
   Button,
   ErrorMessage,
@@ -837,12 +837,7 @@ async function initMap() {
 function rysujTereny() {
   if (!L || !mapInstance || !terenLayer) return
   terenLayer.clearLayers()
-  const aktywna = aktywnaKategoria.value
-  const kolejnosc = ['Nie umawiać', 'Standard', 'Priorytet']
-  const lista = tereny.value
-    .filter((t) => t.lat != null && t.lng != null && kolorKategorii(t.kategoria))
-    .filter((t) => !aktywna.length || aktywna.includes(t.kategoria))
-    .sort((a, b) => kolejnosc.indexOf(a.kategoria) - kolejnosc.indexOf(b.kategoria))
+  const lista = terenyDoNarysowania(tereny.value, aktywnaKategoria.value)
   const okregi = []
   const pinezki = []
   narysowaneTereny = []
