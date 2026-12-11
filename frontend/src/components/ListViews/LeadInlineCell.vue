@@ -173,18 +173,27 @@
       </template>
     </Dropdown>
 
-    <FormControl
+    <Dropdown
       v-else-if="column.key === 'custom_status_handlowy'"
-      type="select"
-      size="sm"
-      variant="outline"
-      class="w-full"
       :options="opcjeStatusuHandlowego"
-      :modelValue="wartosc"
-      :disabled="zapisywanie"
-      :placeholder="__('Wybierz opcję')"
-      @update:modelValue="(v) => zapiszWartosc(column.key, v)"
-    />
+      placement="bottom-start"
+    >
+      <template #default="{ open }">
+        <Button
+          data-testid="status-handlowy"
+          variant="ghost"
+          size="sm"
+          class="!h-7 max-w-full justify-start truncate"
+          :label="wartosc || __('Wybierz opcję')"
+          :iconRight="open ? 'chevron-up' : 'chevron-down'"
+          :disabled="zapisywanie"
+        >
+          <template #prefix>
+            <IndicatorIcon v-if="wartosc" :class="klasaKolka(wartosc)" />
+          </template>
+        </Button>
+      </template>
+    </Dropdown>
 
     <CzasGgMmInput
       v-else-if="column.key === 'custom_czas_do_kontaktu'"
@@ -387,7 +396,11 @@ import {
   pobierzDaneKodu,
 } from '@/data/kodPocztowy'
 import { parseLinkFilters } from '@/utils/fieldTransforms'
-import { isTranslatable, getFormat } from '@/utils'
+import { isTranslatable, getFormat, parseColor } from '@/utils'
+import {
+  kolorStatusuHandlowego,
+  wartosciStatusuHandlowego,
+} from '@/utils/statusHandlowy'
 import {
   Avatar,
   Button,
@@ -403,7 +416,7 @@ import DateTimePickerSiatka from '@/components/Controls/DateTimePickerSiatka.vue
 import Link from '@/components/Controls/Link.vue'
 import MiejscowoscInput from '@/components/Controls/MiejscowoscInput.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, h, nextTick, ref, watch } from 'vue'
 
 const props = defineProps({
   row: { type: Object, required: true },
@@ -433,11 +446,28 @@ const formatDatyCzasu = computed(() => getFormat('', '', true, true, false))
 
 const wartosc = computed(() => surowaWartoscKomorki(props.column, props.item))
 
+// ops#461: kolejnosc z Custom Field, kolko w kolorze po wartosci.
+function klasaKolka(w) {
+  return parseColor(kolorStatusuHandlowego(w))
+}
+
 const opcjeStatusuHandlowego = computed(() => {
   const pole = meta
     .getFields()
     .find((f) => f.fieldname === 'custom_status_handlowy')
-  return pole?.options || []
+  const opcje = wartosciStatusuHandlowego(pole?.options).map((w) => ({
+    label: w,
+    value: w,
+    icon: () => h(IndicatorIcon, { class: klasaKolka(w) }),
+    onClick: () => w !== wartosc.value && zapiszWartosc(props.column.key, w),
+  }))
+  if (wartosc.value)
+    opcje.push({
+      label: __('Wyczyść'),
+      icon: 'lucide-x',
+      onClick: () => zapiszWartosc(props.column.key, ''),
+    })
+  return opcje
 })
 
 const opcjeProbKontaktu = computed(() => {
