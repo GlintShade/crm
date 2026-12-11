@@ -367,7 +367,7 @@ class CRMLead(Document):
 				"label": "Wymaga uwagi",
 				"type": "Check",
 				"key": "custom_wymaga_uwagi",
-				"width": "5rem",
+				"width": "7rem",
 			},
 			{
 				"label": "Zasady rozliczeń",
