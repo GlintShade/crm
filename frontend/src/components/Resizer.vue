@@ -19,6 +19,7 @@
 </template>
 <script setup>
 import { ref } from 'vue'
+import { skalaUI } from '@/utils/skalaUI'
 
 const props = defineProps({
   defaultWidth: { type: Number, default: 352 },
@@ -54,11 +55,12 @@ function resize(e) {
     el.classList.remove('select-text')
     el.classList.add('select-text1')
   })
-  sidebarWidth.value =
+  // piksele ekranu na piksele CSS w pomniejszonym #app (ops#459)
+  const ekran =
     props.side == 'left' ? e.clientX : window.innerWidth - e.clientX
 
   let gap = props.parent ? distance() : 0
-  sidebarWidth.value = sidebarWidth.value - gap
+  sidebarWidth.value = (ekran - gap) / skalaUI()
 
   // snap to props.defaultWidth
   let range = [props.defaultWidth - 10, props.defaultWidth + 10]
