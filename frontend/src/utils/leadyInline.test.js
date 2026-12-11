@@ -18,6 +18,10 @@ import {
   czyWartoscSieZmienila,
   polaAdresuZKoduWiersza,
   wygladKomorkiMiejscowosci,
+  STATUSY_Z_DATA,
+  czyStatusWymagaDaty,
+  dataLokalnaISO,
+  wymagaOknaDaty,
 } from './leadyInline'
 
 describe('KOLUMNY_INLINE / czyKolumnaInline', () => {
@@ -512,5 +516,27 @@ describe('czyWartoscSieZmienila', () => {
     expect(czyWartoscSieZmienila('Opole', 'Nysa')).toBe(true)
     expect(czyWartoscSieZmienila('', 'Nysa')).toBe(true)
     expect(czyWartoscSieZmienila('Nysa', '')).toBe(true)
+  })
+})
+
+describe('ops#462: data kolejnego kontaktu przy Decyzja i Odłożone', () => {
+  it('statusy zgodne z serwerem', () => {
+    expect([...STATUSY_Z_DATA].sort()).toEqual(['Decyzja', 'Odłożone'])
+    expect(czyStatusWymagaDaty('Umowa')).toBe(false)
+    expect(czyStatusWymagaDaty('')).toBe(false)
+  })
+  it('okno tylko gdy status wymaga daty i daty brak', () => {
+    expect(wymagaOknaDaty({ status: 'Decyzja', data: '' })).toBe(true)
+    expect(wymagaOknaDaty({ status: 'Odłożone', data: null })).toBe(true)
+    expect(wymagaOknaDaty({ status: 'Odłożone', data: '  ' })).toBe(true)
+    expect(wymagaOknaDaty({ status: 'Decyzja', data: '2026-12-12' })).toBe(false)
+    expect(wymagaOknaDaty({ status: 'Odmowa', data: '' })).toBe(false)
+    expect(wymagaOknaDaty({ status: '', data: '' })).toBe(false)
+    expect(wymagaOknaDaty()).toBe(false)
+  })
+  it('data lokalna i przesuniecie o dni', () => {
+    const d = new Date(2026, 11, 31, 23, 30)
+    expect(dataLokalnaISO(d)).toBe('2026-12-31')
+    expect(dataLokalnaISO(d, 1)).toBe('2027-01-01')
   })
 })

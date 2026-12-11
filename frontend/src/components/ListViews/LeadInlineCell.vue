@@ -217,13 +217,14 @@
 
     <DatePicker
       v-else-if="column.key === 'custom_kolejny_kontakt'"
+      :key="`kontakt-${wersjaKontrolki}`"
       :value="wartosc"
       :format="formatDaty"
       variant="outline"
       input-class="border-none text-sm text-ink-gray-8"
       :disabled="zapisywanie"
       :placeholder="__('Wybierz datę')"
-      @change="(v) => zapiszWartosc(column.key, v)"
+      @change="zmienDateKontaktu"
     />
 
     <DateTimePickerSiatka
@@ -365,6 +366,14 @@
     doctype="CRM Lead"
     :document="dokumentOdrzucenia"
   />
+  <KolejnyKontaktModal
+    v-if="oknoDaty"
+    v-model="pokazOknoDaty"
+    :wariant="oknoDaty.wariant"
+    :status="oknoDaty.status"
+    @zapisz="(d) => zamknijOknoDaty(d)"
+    @anuluj="zamknijOknoDaty(null)"
+  />
 </template>
 
 <script>
@@ -375,6 +384,7 @@ const cachePowiatow = new Map()
 <script setup>
 import IndicatorIcon from '@/components/Icons/IndicatorIcon.vue'
 import LostReasonModal from '@/components/Modals/LostReasonModal.vue'
+import KolejnyKontaktModal from '@/components/Modals/KolejnyKontaktModal.vue'
 import { useDocument } from '@/data/document'
 import { getMeta } from '@/stores/meta'
 import { statusesStore } from '@/stores/statuses'
@@ -387,8 +397,10 @@ import {
   mozePrzypisywacHandlowca,
   polaAdresuZKoduWiersza,
   surowaWartoscKomorki,
+  czyStatusWymagaDaty,
   wartoscTekstuDoZapisu,
   wygladKomorkiMiejscowosci,
+  wymagaOknaDaty,
 } from '@/utils/leadyInline'
 import { POLE_GMINY, czyKodPocztowy } from '@/utils/kodPocztowy'
 import {
@@ -459,7 +471,7 @@ const opcjeStatusuHandlowego = computed(() => {
     label: w,
     value: w,
     icon: () => h(IndicatorIcon, { class: klasaKolka(w) }),
-    onClick: () => w !== wartosc.value && zapiszWartosc(props.column.key, w),
+    onClick: () => w !== wartosc.value && zmienStatusHandlowy(w),
   }))
   if (wartosc.value)
     opcje.push({
@@ -792,4 +804,76 @@ watch(showLostReason, (otwarty, byloOtwarte) => {
     emit('saved', { fieldname: 'status', value: doc.status })
   }
 })
+
+// --- ops#462: Decyzja i Odlozone wymagaja daty kolejnego kontaktu ---
+
+const oknoDaty = ref(null)
+const pokazOknoDaty = ref(false)
+
+// Wiersz listy ma tylko pola z kolumn widoku; brakujace czytamy z serwera.
+// Data w wierszu to obiekt parseRows {value, label, ...}, nie napis.
+async function poleLeada(pole) {
+  const w = props.row?.[pole]
+  if (w && typeof w === 'object') return w.value ?? ''
+  if (w !== undefined) return w
+  try {
+    const r = await call('frappe.client.get_value', {
+      doctype: 'CRM Lead',
+      filters: { name: props.row.name },
+      fieldname: pole,
+    })
+    return r?.[pole] ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function pytajODate(wariant, status) {
+  return new Promise((resolve) => {
+    oknoDaty.value = { wariant, status, resolve }
+    pokazOknoDaty.value = true
+  })
+}
+
+function zamknijOknoDaty(data) {
+  const okno = oknoDaty.value
+  oknoDaty.value = null
+  pokazOknoDaty.value = false
+  okno?.resolve(data)
+}
+
+async function zmienStatusHandlowy(nowy) {
+  if (zapisywanie.value) return
+  if (
+    czyStatusWymagaDaty(nowy) &&
+    wymagaOknaDaty({ status: nowy, data: await poleLeada('custom_kolejny_kontakt') })
+  ) {
+    const data = await pytajODate('status', nowy)
+    if (!data) return
+    const pola = { custom_status_handlowy: nowy, custom_kolejny_kontakt: data }
+    const ok = await zapiszWartosc('custom_status_handlowy', nowy, () =>
+      call('frappe.client.set_value', {
+        doctype: 'CRM Lead',
+        name: props.row.name,
+        fieldname: pola,
+      }),
+    )
+    if (ok) emit('saved', { fieldname: 'custom_kolejny_kontakt', value: data })
+    return
+  }
+  zapiszWartosc('custom_status_handlowy', nowy)
+}
+
+async function zmienDateKontaktu(nowa) {
+  if (!String(nowa ?? '').trim()) {
+    const status = await poleLeada('custom_status_handlowy')
+    if (wymagaOknaDaty({ status, data: nowa })) {
+      wersjaKontrolki.value += 1 // kontrolka wraca do starej daty
+      const data = await pytajODate('usuniecie', status)
+      if (data) zapiszWartosc('custom_kolejny_kontakt', data)
+      return
+    }
+  }
+  zapiszWartosc('custom_kolejny_kontakt', nowa)
+}
 </script>

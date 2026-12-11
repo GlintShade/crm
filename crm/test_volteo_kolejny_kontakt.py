@@ -1,13 +1,16 @@
 # Copyright (c) 2026, ProEnergy and contributors
 # For license information, please see license.txt
 
+import datetime
 import unittest
 
 from crm.volteo_kolejny_kontakt import (
+	BLAD_BRAK_DATY,
 	KLUCZ_DECYZJA,
 	KLUCZ_ODLOZONE,
 	MAKS_DLUGOSC_TRESCI,
 	STATUS_REGULY,
+	STATUSY_Z_DATA,
 	TRESCI_DOMYSLNE,
 	czy_lead_w_zakresie,
 	klucz_rezerwacji_sms,
@@ -15,6 +18,7 @@ from crm.volteo_kolejny_kontakt import (
 	tresc_dzwonka,
 	tresc_reguly,
 	tresc_sms,
+	waliduj_kolejny_kontakt,
 	waliduj_tresc,
 )
 
@@ -128,3 +132,43 @@ class TestZakres(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestWymaganaData(unittest.TestCase):
+	"""ops#462: status Decyzja albo Odłożone wymaga daty kolejnego kontaktu."""
+
+	def w(self, sp, sn, dp, dn, nowy=False):
+		return waliduj_kolejny_kontakt(sp, sn, dp, dn, nowy)
+
+	def test_statusy(self):
+		self.assertEqual(STATUSY_Z_DATA, frozenset({"Decyzja", "Odłożone"}))
+
+	def test_zmiana_statusu_bez_daty_blad(self):
+		for s in ("Decyzja", "Odłożone"):
+			for pusta in (None, "", "  "):
+				self.assertEqual(self.w("", s, None, pusta), BLAD_BRAK_DATY, (s, pusta))
+		self.assertEqual(self.w("Decyzja", "Odłożone", None, None), BLAD_BRAK_DATY)
+
+	def test_zmiana_statusu_z_data_ok(self):
+		self.assertIsNone(self.w("", "Decyzja", None, "2026-12-12"))
+		self.assertIsNone(self.w("Umowa", "Odłożone", None, datetime.date(2026, 12, 12)))
+
+	def test_wyczyszczona_data_blad(self):
+		self.assertEqual(self.w("Odłożone", "Odłożone", "2026-12-12", None), BLAD_BRAK_DATY)
+		self.assertEqual(self.w("Decyzja", "Decyzja", datetime.date(2026, 12, 12), ""), BLAD_BRAK_DATY)
+
+	def test_stary_lead_bez_zmian_ok(self):
+		self.assertIsNone(self.w("Decyzja", "Decyzja", None, None))
+		self.assertIsNone(self.w("Odłożone", "Odłożone", "", None))
+
+	def test_inne_statusy_ok(self):
+		for s in ("", None, "Umowa", "Odmowa", "Nie odbyło się"):
+			self.assertIsNone(self.w("Decyzja", s, "2026-12-12", None), s)
+
+	def test_nowy_lead(self):
+		self.assertEqual(self.w(None, "Decyzja", None, None, nowy=True), BLAD_BRAK_DATY)
+		self.assertIsNone(self.w(None, "Decyzja", None, "2026-12-12", nowy=True))
+		self.assertIsNone(self.w(None, None, None, None, nowy=True))
+
+	def test_data_przeszla_ok(self):
+		self.assertIsNone(self.w("", "Odłożone", None, "2020-01-01"))

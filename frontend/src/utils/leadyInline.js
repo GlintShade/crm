@@ -274,3 +274,26 @@ export function szerokoscKolumnyZMinimum(column) {
   if (!Number.isFinite(px) || px >= min) return column
   return { ...column, width: `${min}px` }
 }
+
+// ops#462: status handlowy Decyzja albo Odlozone wymaga daty kolejnego
+// kontaktu. Lista musi zgadzac sie z STATUSY_Z_DATA w
+// crm/volteo_kolejny_kontakt.py (serwer i tak odrzuci zapis bez daty).
+export const STATUSY_Z_DATA = new Set(['Decyzja', 'Odłożone'])
+
+export function czyStatusWymagaDaty(status) {
+  return STATUSY_Z_DATA.has(status)
+}
+
+// Czy przed zapisem trzeba zapytac o date: status po zapisie wymaga daty,
+// a data po zapisie jest pusta. Dla zmiany statusu podaj nowy status i
+// obecna date, dla zmiany daty obecny status i nowa date.
+export function wymagaOknaDaty({ status, data } = {}) {
+  return czyStatusWymagaDaty(status) && !String(data ?? '').trim()
+}
+
+// Data lokalna YYYY-MM-DD (nie toISOString: ten liczy w UTC).
+export function dataLokalnaISO(d = new Date(), dni = 0) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + dni)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`
+}
