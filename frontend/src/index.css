@@ -25,7 +25,7 @@
 
 /*
   Skala interfejsu na komputerze (ops#459): cala aplikacja jak przegladarka
-  przy 90%, zeby na malym ekranie miescilo sie wiecej kolumn. Telefon i tablet
+  przy 80%, zeby na malym ekranie miescilo sie wiecej kolumn. Telefon i tablet
   (ponizej 1024 px) bez zmian. transform, nie zoom: przy zoom Safari i Chrome
   licza wspolrzedne myszy inaczej i okienka otwieraja sie obok przyciskow.
   #app jest fixed, zeby powiekszony box nie przewijal strony; h-screen i
@@ -36,7 +36,7 @@
 */
 @media (min-width: 1024px) {
   :root {
-    --skala-ui: 0.9;
+    --skala-ui: 0.8;
   }
   #app {
     position: fixed;
