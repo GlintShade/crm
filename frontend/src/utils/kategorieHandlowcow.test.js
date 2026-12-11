@@ -79,3 +79,26 @@ describe('klasaWierszaLeada (ops#439)', () => {
     )
   })
 })
+
+import { terenyDoNarysowania } from '@/utils/kategorieHandlowcow'
+
+describe('terenyDoNarysowania (ops#466)', () => {
+  const t = (kategoria, lat = 52, lng = 21) => ({ kategoria, lat, lng, promien_km: 10 })
+  const wszystkie = [t('Priorytet'), t('Standard'), t('Nie umawiać')]
+  it('nic nie zaznaczone: zero okręgów', () => {
+    expect(terenyDoNarysowania(wszystkie, [])).toEqual([])
+  })
+  it('jedna kategoria: tylko jej okręgi', () => {
+    expect(terenyDoNarysowania(wszystkie, ['Priorytet']).map((x) => x.kategoria)).toEqual(['Priorytet'])
+  })
+  it('wszystkie: Nie umawiać, Standard, Priorytet (Priorytet na wierzchu)', () => {
+    expect(terenyDoNarysowania(wszystkie, ['Priorytet', 'Standard', 'Nie umawiać']).map((x) => x.kategoria)).toEqual([
+      'Nie umawiać',
+      'Standard',
+      'Priorytet',
+    ])
+  })
+  it('pomija teren bez współrzędnych albo z nieznaną kategorią', () => {
+    expect(terenyDoNarysowania([t('Priorytet', null), t('x')], ['Priorytet', 'x'])).toEqual([])
+  })
+})

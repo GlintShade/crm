@@ -41,6 +41,19 @@ export function przelacz(aktywne, kliknieta) {
   return KATEGORIE.filter((k) => wybrane.has(k))
 }
 
+/**
+ * Okręgi terenów do narysowania na mapie (ops#466): tylko zaznaczone kategorie, więc pusta
+ * tablica daje pustą mapę (inaczej niż filtr listy). Kolejność Nie umawiać, Standard, Priorytet:
+ * Priorytet rysowany ostatni, na wierzchu.
+ */
+export function terenyDoNarysowania(tereny, aktywne) {
+  const kolejnosc = [...KATEGORIE].reverse()
+  return (tereny || [])
+    .filter((t) => t.lat != null && t.lng != null && kolorKategorii(t.kategoria))
+    .filter((t) => (aktywne || []).includes(t.kategoria))
+    .sort((a, b) => kolejnosc.indexOf(a.kategoria) - kolejnosc.indexOf(b.kategoria))
+}
+
 /** Styl ramki karty kalendarza: kolor obwódki kategorii; Standard (biały) dostaje cienki ciemny pierścień. */
 export function stylRamki(k) {
   const c = kolorKategorii(k)
