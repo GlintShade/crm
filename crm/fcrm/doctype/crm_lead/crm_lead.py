@@ -17,6 +17,7 @@ from crm.fcrm.doctype.crm_status_change_log.crm_status_change_log import (
 from crm.fcrm.doctype.utils import add_or_remove_lost_reason_section_in_sidepanel
 from crm.permissions.org_hierarchy import ma_flage_zmiany_statusu_cc
 from crm.permissions.poprzedni_wlasciciel import odbierz_dostep_poprzedniemu_wlascicielowi
+from crm.volteo_kolejny_kontakt import TYTUL_BRAK_DATY, waliduj_kolejny_kontakt
 from crm.volteo_leady_kontakt import waliduj_czas_do_kontaktu, waliduj_proby_kontaktu
 from crm.volteo_leady_status import czy_moze_zmienic_status_cc, lead_bezposredni_wlasny
 from crm.volteo_lista_szans import FILTER_FIELDS_LEAD, SORT_FIELDS_LEAD
@@ -91,6 +92,7 @@ class CRMLead(Document):
 		self.validate_email()
 		self.validate_lost_reason()
 		self.validate_pola_kontaktu()
+		self.validate_kolejny_kontakt()
 		if not self.is_new() and self.has_value_changed("lead_owner") and self.lead_owner:
 			self.share_with_agent(self.lead_owner)
 			self.assign_agent(self.lead_owner)
@@ -135,6 +137,22 @@ class CRMLead(Document):
 		)
 		if blad:
 			frappe.throw(_(blad))
+
+	def validate_kolejny_kontakt(self):
+		# ops#462: Decyzja i Odłożone wymagają daty kolejnego kontaktu; takze pod ignore_permissions,
+		# bez importu i patchy. Stare leady bez daty zapisuja inne pola jak dotad (regula w rdzeniu).
+		if frappe.flags.in_import or frappe.flags.in_patch or self.flags.ignore_validate:
+			return
+		przed = self.get_doc_before_save()
+		blad = waliduj_kolejny_kontakt(
+			przed.get("custom_status_handlowy") if przed else None,
+			self.get("custom_status_handlowy"),
+			przed.get("custom_kolejny_kontakt") if przed else None,
+			self.get("custom_kolejny_kontakt"),
+			self.is_new() or not przed,
+		)
+		if blad:
+			frappe.throw(_(blad), frappe.ValidationError, title=_(TYTUL_BRAK_DATY))
 
 	def after_insert(self):
 		if self.lead_owner:

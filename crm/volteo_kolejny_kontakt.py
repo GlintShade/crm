@@ -7,6 +7,10 @@ Dwie reguły `Volteo Automatyzacja` (typ "Powiadomienie"): status handlowy leada
 "Odłożone" i `custom_kolejny_kontakt` równe dzisiejszej dacie dają dzwonek (i, gdy włączony,
 SMS) dla handlowca leada i odbiorców z tabeli reguły. Treść edytuje admin na stronie
 Automatyzacje; jedyny placeholder to `{klient}`. Adapter: `crm/api/przypomnienie_kolejny_kontakt.py`.
+
+ops#462 (Discord 173): te same dwa statusy wymagają daty kolejnego kontaktu przy zapisie leada,
+`waliduj_kolejny_kontakt` niżej; adapter to `CRMLead.validate_kolejny_kontakt`. Lustro listy
+statusów we froncie: `STATUSY_Z_DATA` w `frontend/src/utils/leadyInline.js`.
 """
 
 from html import escape
@@ -32,6 +36,16 @@ TRESCI_DOMYSLNE: dict[str, str] = {
 		"Zadzwoń i ustal dalsze kroki."
 	),
 }
+
+STATUSY_Z_DATA: frozenset[str] = frozenset(STATUS_REGULY.values())
+"""Statusy handlowe, przy których lead musi mieć `custom_kolejny_kontakt` (ops#462)."""
+
+TYTUL_BRAK_DATY = "Brak daty kolejnego kontaktu"
+BLAD_BRAK_DATY = (
+	"Nie zapisano. Przy statusie handlowym Decyzja lub Odłożone lead musi mieć datę kolejnego kontaktu. "
+	"Wpisz datę w polu Kolejny kontakt i zapisz ponownie. "
+	"Jeśli klient nie czeka już na kontakt, najpierw zmień status handlowy."
+)
 
 PLACEHOLDERY: tuple[str, ...] = ("klient",)
 MAKS_DLUGOSC_TRESCI = 500
@@ -92,3 +106,23 @@ def _prawda(wartosc: Any) -> bool:
 		return int(wartosc or 0) != 0
 	except (TypeError, ValueError):
 		return False
+
+
+def _jest_data(wartosc: Any) -> bool:
+	return wartosc is not None and str(wartosc).strip() != ""
+
+
+def waliduj_kolejny_kontakt(
+	status_przed: Any, status_po: Any, data_przed: Any, data_po: Any, nowy: bool
+) -> str | None:
+	"""Błąd po polsku albo None (ops#462).
+
+	Odrzuca zapis, gdy po nim status to Decyzja albo Odłożone, data jest pusta i w tym zapisie
+	status zmienił się na jeden z nich (także przy tworzeniu leada) albo data została wyczyszczona.
+	Stary lead z takim statusem bez daty zapisuje inne pola jak dotąd. Data przeszła jest dozwolona.
+	"""
+	if status_po not in STATUSY_Z_DATA or _jest_data(data_po):
+		return None
+	if nowy or status_przed != status_po or _jest_data(data_przed):
+		return BLAD_BRAK_DATY
+	return None

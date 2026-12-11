@@ -280,12 +280,18 @@
                         />
                         <FormControl
                           v-else-if="field.fieldtype === 'Select'"
-                          v-model="doc[field.fieldname]"
+                          :modelValue="doc[field.fieldname]"
                           class="form-control cursor-pointer [&_select]:cursor-pointer truncate [&>*]:!ring-0"
                           type="select"
                           :options="field.options"
                           :placeholder="field.placeholder"
-                          @update:modelValue="(v) => fieldChange(v, field)"
+                          @update:modelValue="
+                            (v) => {
+                              const stary = doc[field.fieldname]
+                              doc[field.fieldname] = v
+                              fieldChange(v, field, stary)
+                            }
+                          "
                         />
                         <Link
                           v-else-if="field.fieldtype === 'User'"
@@ -371,6 +377,7 @@
                           class="form-control"
                         >
                           <DatePicker
+                            :key="`${field.fieldname}-${wersjaPolDaty}`"
                             :value="doc[field.fieldname]"
                             format="DD.MM.YYYY"
                             :placeholder="field.placeholder"
@@ -631,6 +638,14 @@
     :doctype="doctype"
     @reload="() => emit('reload')"
   />
+  <KolejnyKontaktModal
+    v-if="oknoDaty"
+    v-model="pokazOknoDaty"
+    :wariant="oknoDaty.wariant"
+    :status="oknoDaty.status"
+    @zapisz="(d) => zamknijOknoDaty(d)"
+    @anuluj="zamknijOknoDaty(null)"
+  />
 </template>
 
 <script setup>
@@ -659,6 +674,8 @@ import MiejscowoscInput from '@/components/Controls/MiejscowoscInput.vue'
 import DateTimePickerSiatka from '@/components/Controls/DateTimePickerSiatka.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import SidePanelModal from '@/components/Modals/SidePanelModal.vue'
+import KolejnyKontaktModal from '@/components/Modals/KolejnyKontaktModal.vue'
+import { wymagaOknaDaty } from '@/utils/leadyInline'
 import { getMeta } from '@/stores/meta'
 import { parseLinkFilters } from '@/utils/fieldTransforms'
 import { czyPoleTagow } from '@/utils/tagiProduktow'
@@ -1044,8 +1061,61 @@ function parsedField(field) {
 const instance = getCurrentInstance()
 const attrs = instance?.vnode?.props ?? {}
 
-async function fieldChange(value, df) {
+// --- ops#462: Decyzja i Odlozone wymagaja daty kolejnego kontaktu ---
+
+const oknoDaty = ref(null)
+const pokazOknoDaty = ref(false)
+const wersjaPolDaty = ref(0)
+const STOP = Symbol('stop')
+
+function pytajODate(wariant, status) {
+  return new Promise((resolve) => {
+    oknoDaty.value = { wariant, status, resolve }
+    pokazOknoDaty.value = true
+  })
+}
+
+function zamknijOknoDaty(data) {
+  const okno = oknoDaty.value
+  oknoDaty.value = null
+  pokazOknoDaty.value = false
+  okno?.resolve(data)
+}
+
+// Zwraca wartosc do zapisu albo STOP (Anuluj). Status Decyzja/Odlozone bez
+// daty: okno pyta o date, status i data ida jednym zapisem. Skasowanie daty
+// przy takim statusie: okno wyjasnia i pozwala wybrac nowa.
+async function wartoscPoOknieDaty(value, df, stary) {
+  const doc = document.doc
+  if (
+    df.fieldname === 'custom_status_handlowy' &&
+    wymagaOknaDaty({ status: value, data: doc.custom_kolejny_kontakt })
+  ) {
+    const data = await pytajODate('status', value)
+    if (!data) {
+      doc.custom_status_handlowy = stary ?? ''
+      return STOP
+    }
+    await triggerOnChange('custom_kolejny_kontakt', data)
+    return value
+  }
+  if (
+    df.fieldname === 'custom_kolejny_kontakt' &&
+    wymagaOknaDaty({ status: doc.custom_status_handlowy, data: value })
+  ) {
+    wersjaPolDaty.value += 1 // kontrolka wraca do starej daty
+    const data = await pytajODate('usuniecie', doc.custom_status_handlowy)
+    return data || STOP
+  }
+  return value
+}
+
+async function fieldChange(value, df, stary) {
   if (props.preview) return
+  if (props.doctype === 'CRM Lead') {
+    value = await wartoscPoOknieDaty(value, df, stary)
+    if (value === STOP) return
+  }
 
   await triggerOnChange(df.fieldname, value)
   // ops#329: nowy kod leada uzupelnia wojewodztwo/powiat/gmine (i jedyna
