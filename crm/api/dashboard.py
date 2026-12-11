@@ -19,7 +19,9 @@ class TimestampDiff(Function):
 
 def _jawny_lead(Lead):
 	"""ops#448: warunek pomijajacy ukryte leady dla kogos, kto ich nie widzi (inaczej zawsze prawdziwy)."""
-	return IfNull(Lead.custom_ukryty, 0) == 0 if ukrywac_leady() else Lead.name.isnotnull()
+	if not ukrywac_leady():
+		return Lead.name.isnotnull()
+	return (IfNull(Lead.custom_ukryty, 0) == 0) | (Lead.lead_owner == frappe.session.user)
 
 
 @frappe.whitelist()

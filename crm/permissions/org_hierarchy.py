@@ -160,17 +160,24 @@ def sql_bez_ukrytych(user: str | None = None, alias: str = "") -> str:
 	if not ukrywac_leady(user):
 		return ""
 	prefix = f"{alias}." if alias else ""
-	return f" and ifnull({prefix}custom_ukryty, 0) = 0"
+	wlasciciel = frappe.db.escape(user or frappe.session.user)
+	# ops#460: wlasciciel (lead_owner) widzi swoj ukryty lead.
+	return f" and (ifnull({prefix}custom_ukryty, 0) = 0 or {prefix}lead_owner = {wlasciciel})"
 
 
 def filtry_bez_ukrytych(user: str | None = None) -> dict:
-	"""Filtr dla `frappe.get_all("CRM Lead", filters=...)` (get_all pomija uprawnienia), albo {}."""
+	"""Filtr dla `frappe.get_all("CRM Lead", filters=...)` (get_all pomija uprawnienia), albo {}.
+
+	ops#460: wyjatek wlasciciela tu NIE dziala: wolaja to tablice CC i backoffice, ktore nie sa wlascicielami tych leadow."""
 	return {"custom_ukryty": ["!=", 1]} if ukrywac_leady(user) else {}
 
 
 def lead_ukryty_dla(lead: str, user: str | None = None) -> bool:
-	"""True, gdy lead `lead` jest ukryty i `user` go nie widzi."""
-	return ukrywac_leady(user) and bool(cint(frappe.db.get_value("CRM Lead", lead, "custom_ukryty")))
+	"""True, gdy lead `lead` jest ukryty i `user` go nie widzi (wlasciciel widzi, ops#460)."""
+	if not ukrywac_leady(user):
+		return False
+	ukryty, wlasciciel = frappe.db.get_value("CRM Lead", lead, ["custom_ukryty", "lead_owner"]) or (0, None)
+	return bool(cint(ukryty)) and wlasciciel != (user or frappe.session.user)
 
 
 def _permission_query_conditions(user: str | None, doctype: str):
@@ -252,7 +259,10 @@ def get_lead_permission_query_conditions(user=None):
 	sql = cond.get_sql(quote_char="`", secondary_quote_char="'") if cond else ""
 	# ops#448: ukryte leady odpadaja takze dla BYPASS_ROLES i CC z "Wszystkie leady" (AND na wierzchu).
 	if ukrywac_leady(user):
-		ukryte = "ifnull(`tabCRM Lead`.`custom_ukryty`, 0) = 0"
+		ukryte = (
+			"(ifnull(`tabCRM Lead`.`custom_ukryty`, 0) = 0"
+			f" or `tabCRM Lead`.`lead_owner` = {frappe.db.escape(user)})"
+		)
 		return f"({sql}) and {ukryte}" if sql else ukryte
 	return sql
 
@@ -300,7 +310,7 @@ def has_lead_permission(doc, ptype, user):
 		user = frappe.session.user
 	if not _ma_linie_leady(user):
 		return False
-	# ops#448: ukryty lead nie jest czytelny dla nikogo bez prawa (takze dla BYPASS_ROLES i wlasciciela).
+	# ops#448: ukryty lead nie jest czytelny dla nikogo bez prawa (takze dla BYPASS_ROLES); wlasciciel widzi swoj ukryty lead (ops#460, decyzja wlasciciela 2026-12-11).
 	if doc.get("name") and lead_ukryty_dla(doc.name, user):
 		return False
 	return _has_permission(doc, ptype, user, "CRM Lead")
