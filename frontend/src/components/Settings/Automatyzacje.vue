@@ -123,7 +123,7 @@
               type="checkbox"
               :label="__('Przypisany handlowiec')"
               :description="
-                row.klucz === KLUCZ_LEAD_BEZ_ZMIAN
+                row.klucz === KLUCZ_LEAD_BEZ_ZMIAN || row.tresc_domyslna
                   ? __('właściciel leada')
                   : __('dynamicznie: właściciel danej szansy')
               "
@@ -157,6 +157,35 @@
               />
             </template>
 
+            <!-- Przypomnienia o kolejnym kontakcie (ops#464): treść edytowalna, wzór SmsHandlowiec.vue -->
+            <div v-if="row.tresc_domyslna" class="flex flex-col gap-1.5">
+              <FormControl
+                type="textarea"
+                :label="__('Treść powiadomienia')"
+                :rows="3"
+                :modelValue="trescDraft[row.klucz] ?? row.tresc"
+                :disabled="isSaving(row.klucz)"
+                @update:modelValue="(val) => (trescDraft[row.klucz] = val)"
+                @blur="zapiszTresc(row, trescDraft[row.klucz] ?? row.tresc)"
+              />
+              <p class="text-p-sm text-ink-gray-5">
+                {{ __('Pola do wstawienia w treść:') }} {{ (row.placeholdery || []).join(', ') }}
+              </p>
+              <div class="rounded bg-surface-gray-2 px-2 py-1.5 text-p-sm text-ink-gray-7">
+                <span class="text-ink-gray-5">{{ __('Podgląd:') }}</span> {{ podgladTresci(row) }}
+              </div>
+              <ErrorMessage :message="bladTresci[row.klucz]" />
+              <div>
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  :label="__('Przywróć treść domyślną')"
+                  :disabled="isSaving(row.klucz) || (trescDraft[row.klucz] ?? row.tresc) === row.tresc_domyslna"
+                  @click="zapiszTresc(row, '')"
+                />
+              </div>
+            </div>
+
             <!-- Channels -->
             <div class="flex flex-col gap-1.5">
               <label class="text-xs-medium text-ink-gray-5">{{ __('Kanały') }}</label>
@@ -178,8 +207,11 @@
                 />
                 <FormControl
                   type="checkbox"
-                  class="opacity-60"
-                  :label="__('SMS (wkrótce)')"
+                  :class="row.tresc_domyslna ? '' : 'opacity-60'"
+                  :label="row.tresc_domyslna ? __('SMS') : __('SMS (wkrótce)')"
+                  :description="
+                    row.tresc_domyslna ? __('na numer z konta odbiorcy, nie w nocy (21:00 do 08:00)') : ''
+                  "
                   :modelValue="Boolean(row.kanal_sms)"
                   :disabled="isSaving(row.klucz)"
                   @update:modelValue="(val) => persist(row, { kanal_sms: val ? 1 : 0 })"
@@ -384,6 +416,26 @@ const OPCJE_ZAKRESU_LEADOW = [
   { label: 'Leady z reguły bezpośredniej', value: 'Leady z reguły bezpośredniej' },
 ]
 
+// Przypomnienia o kolejnym kontakcie (ops#464): wiersz z `tresc_domyslna` z backendu ma edytowalna
+// tresc. Szkic zapisywany przy opuszczeniu pola; pusta tresc (albo "Przywroc") to tekst domyslny.
+const trescDraft = reactive({})
+const bladTresci = reactive({})
+const PRZYKLADOWY_KLIENT = 'Jan Kowalski'
+
+function podgladTresci(row) {
+  const tresc = (trescDraft[row.klucz] ?? row.tresc ?? '').trim() || row.tresc_domyslna
+  return tresc.split('{klient}').join(PRZYKLADOWY_KLIENT)
+}
+
+function zapiszTresc(row, tresc) {
+  bladTresci[row.klucz] = ''
+  if ((tresc ?? '').trim() === row.tresc) {
+    trescDraft[row.klucz] = null
+    return
+  }
+  persist(row, { tresc: tresc ?? '' })
+}
+
 // Szkic pola "Po ilu godzinach", zapisywany dopiero przy opuszczeniu pola (jak "Termin (dni)").
 const progGodzinDraft = reactive({})
 
@@ -450,6 +502,9 @@ function persist(row, patch) {
     opcjonalne.prog_godzin = Number(optimistic.prog_godzin) || 48
     opcjonalne.zakres_leadow = optimistic.zakres_leadow || ZAKRES_LEADOW_WSZYSTKIE
   }
+  // tresc wysylana tylko przy jej zmianie: przelacznik czy kanal nie zapisuje tekstu domyslnego na stale
+  const zmianaTresci = 'tresc' in patch
+  if (zmianaTresci) opcjonalne.tresc = patch.tresc
 
   saveResource.submit(
     {
@@ -472,13 +527,16 @@ function persist(row, patch) {
         if (data.klucz === KLUCZ_LEAD_BEZ_ZMIAN) {
           progGodzinDraft[data.klucz] = data.prog_godzin || 48
         }
+        if (zmianaTresci) trescDraft[data.klucz] = null
         saving[row.klucz] = false
         toast.success(__('Zapisano'))
       },
       onError: (err) => {
         replaceRow(row.klucz, previous)
         saving[row.klucz] = false
-        toast.error(err?.messages?.[0] || __('Nie udało się zapisać'))
+        const komunikat = err?.messages?.[0] || __('Nie udało się zapisać')
+        if (zmianaTresci) bladTresci[row.klucz] = komunikat
+        toast.error(komunikat)
       },
     },
   )

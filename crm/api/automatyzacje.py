@@ -34,6 +34,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from crm.volteo_kolejny_kontakt import PLACEHOLDERY, TRESCI_DOMYSLNE, tresc_reguly, waliduj_tresc
 from crm.volteo_lead_bez_zmian import czy_prog_poprawny, czy_zakres_poprawny
 
 DOCTYPE = "Volteo Automatyzacja"
@@ -56,7 +57,7 @@ _POLA_LISTY = (
 
 # Pola dokladane przez ops/crm-automatyzacja-lead-bez-zmian.py (ops#352): lista musi dzialac
 # takze na bazie, w ktorej ich jeszcze nie ma, wiec czytamy je tylko, gdy sa w meta.
-_POLA_OPCJONALNE = ("prog_godzin", "zakres_leadow")
+_POLA_OPCJONALNE = ("prog_godzin", "zakres_leadow", "tresc")  # tresc: ops#464
 
 
 def _wiersz_do_dict(doc: "frappe.model.document.Document") -> dict[str, Any]:
@@ -66,6 +67,10 @@ def _wiersz_do_dict(doc: "frappe.model.document.Document") -> dict[str, Any]:
 	meta = frappe.get_meta(DOCTYPE)
 	for pole in _POLA_OPCJONALNE:
 		wynik[pole] = doc.get(pole) if meta.has_field(pole) else None
+	if doc.klucz in TRESCI_DOMYSLNE:  # ops#464: treść edytowalna, pusta znaczy domyślna
+		wynik["tresc"] = tresc_reguly(doc.klucz, wynik["tresc"])
+		wynik["tresc_domyslna"] = TRESCI_DOMYSLNE[doc.klucz]
+		wynik["placeholdery"] = ["{" + p + "}" for p in PLACEHOLDERY]
 	wynik["odbiorcy"] = [wiersz.uzytkownik for wiersz in (doc.get("odbiorcy") or [])]
 	return wynik
 
@@ -99,6 +104,7 @@ def volteo_automatyzacja_zapisz(
 	termin_dni: int = 0,
 	prog_godzin: int | None = None,
 	zakres_leadow: str | None = None,
+	tresc: str | None = None,
 ) -> dict[str, Any]:
 	"""Aktualizuje istniejącą regułę automatyzacji (flagi kanałów, odbiorca
 	handlowiec, termin w dniach, lista odbiorców-użytkowników). NIGDY nie tworzy
@@ -117,6 +123,9 @@ def volteo_automatyzacja_zapisz(
 	`prog_godzin` i `zakres_leadow` (ops#352, regula `lead_bez_zmian`) sa opcjonalne:
 	`None` oznacza "nie ruszaj", wiec stare wywolania dzialaja bez zmian. Prog musi byc
 	liczba calkowita 1 do 720, zakres jedna z trzech wartosci z `crm.volteo_lead_bez_zmian`.
+
+	`tresc` (ops#464) dotyczy tylko regul przypomnien o kolejnym kontakcie; `None` znaczy "nie ruszaj",
+	pusta treść zapisuje się jako pusta (= tekst domyślny), dla innych reguł jest ignorowana.
 	"""
 	frappe.only_for(DOPUSZCZONE_ROLE_WOLAJACEGO, True)
 
@@ -132,6 +141,11 @@ def volteo_automatyzacja_zapisz(
 		frappe.throw(_("Liczba godzin musi być liczbą całkowitą od 1 do 720."))
 	if zakres_leadow is not None and not czy_zakres_poprawny(zakres_leadow):
 		frappe.throw(_("Nieprawidłowy zakres leadów."))
+	zapisz_tresc = tresc is not None and klucz in TRESCI_DOMYSLNE
+	if zapisz_tresc:
+		tresc, blad = waliduj_tresc(tresc)
+		if blad:
+			frappe.throw(blad)
 
 	doc = frappe.get_doc(DOCTYPE, klucz)
 	doc.wlaczona = cint(wlaczona)
@@ -145,6 +159,8 @@ def volteo_automatyzacja_zapisz(
 		doc.prog_godzin = cint(prog_godzin)
 	if zakres_leadow is not None and meta.has_field("zakres_leadow"):
 		doc.zakres_leadow = zakres_leadow
+	if zapisz_tresc and meta.has_field("tresc"):
+		doc.tresc = tresc
 
 	doc.set("odbiorcy", [])
 	for email in lista_odbiorcow:

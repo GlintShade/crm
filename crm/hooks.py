@@ -389,6 +389,8 @@ scheduler_events = {
 	"cron": {
 		# VOLTEO (ops#352): alert "lead bez zmian przez X godzin", co godzine, uruchomienia o 08:00 do 20:00 wlacznie
 		"0 8-20 * * *": ["crm.api.lead_bez_zmian.sprawdz_leady_bez_zmian"],
+		# VOLTEO (ops#464): przypomnienie w dniu kolejnego kontaktu (Decyzja, Odlozone), raz dziennie o 08:00
+		"0 8 * * *": ["crm.api.przypomnienie_kolejny_kontakt.wyslij_przypomnienia"],
 		"*/5 * * * *": ["crm.lead_syncing.background_sync.sync_leads_from_sources_5_minutes"],
 		"*/10 * * * *": [
 			"crm.lead_syncing.background_sync.sync_leads_from_sources_10_minutes",
