@@ -186,6 +186,7 @@ import { slugKategorii, stylRamki } from '@/utils/kategorieHandlowcow'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Button, FeatherIcon } from 'frappe-ui'
 import NaglowekKarty from '@/components/kalendarz/NaglowekKarty.vue'
+import { skalaUI } from '@/utils/skalaUI'
 import DymekSpotkania from '@/components/kalendarz/DymekSpotkania.vue'
 import {
   WYSOKOSC_NAGLOWKA_DNI_PX,
@@ -356,7 +357,7 @@ function ruchMyszy(event, dzien) {
   }
   const prostokat = event.currentTarget.getBoundingClientRect()
   const { top, height } = blokKliknieciaPion(
-    event.clientY - prostokat.top,
+    (event.clientY - prostokat.top) / skalaUI(),
     os.value.od,
     os.value.do,
     pxNaH.value,
@@ -369,7 +370,7 @@ function klikPuste(event, dzien) {
   emit('nowe', {
     data: dzien,
     godzina: godzinaZKliknieciaPion(
-      event.clientY - prostokat.top,
+      (event.clientY - prostokat.top) / skalaUI(),
       os.value.od,
       os.value.do,
       pxNaH.value,

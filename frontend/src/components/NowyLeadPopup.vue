@@ -76,6 +76,7 @@ import { globalStore } from '@/stores/global'
 import { notificationsStore, visible } from '@/stores/notifications'
 import { zasadyDotacjiBadge } from '@/utils/zasadyDotacji'
 import { dodaj, usun, widoczne, ukryte } from '@/utils/nowyLead'
+import { skalaUI } from '@/utils/skalaUI'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -92,7 +93,8 @@ function ustawGore() {
   const btn = document.getElementById('notifications-btn')
   const rodzic = btn?.closest('.relative.flex.h-full')
   if (btn && rodzic) {
-    top.value = btn.getBoundingClientRect().top - rodzic.getBoundingClientRect().top
+    top.value =
+      (btn.getBoundingClientRect().top - rodzic.getBoundingClientRect().top) / skalaUI()
   }
 }
 

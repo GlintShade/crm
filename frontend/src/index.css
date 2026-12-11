@@ -24,6 +24,38 @@
 }
 
 /*
+  Skala interfejsu na komputerze (ops#459): cala aplikacja jak przegladarka
+  przy 80%, zeby na malym ekranie miescilo sie wiecej kolumn. Telefon i tablet
+  (ponizej 1024 px) bez zmian. transform, nie zoom: przy zoom Safari i Chrome
+  licza wspolrzedne myszy inaczej i okienka otwieraja sie obok przyciskow.
+  #app jest fixed, zeby powiekszony box nie przewijal strony; h-screen i
+  w-screen w srodku dostaja odwrotnosc skali, zeby aplikacja wypelniala ekran.
+  Okienka i dialogi frappe-ui (teleport do body) zostaja w 100%.
+  Kod, ktory przelicza piksele ekranu na style, dzieli przez utils/skalaUI.js.
+  Cofniecie: usun ten blok (albo --skala-ui: 1); skalaUI() zwroci wtedy 1.
+*/
+@media (min-width: 1024px) {
+  :root {
+    --skala-ui: 0.8;
+  }
+  #app {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: calc(100vw / var(--skala-ui));
+    height: calc(100vh / var(--skala-ui));
+    transform: scale(var(--skala-ui));
+    transform-origin: 0 0;
+  }
+  #app .h-screen {
+    height: calc(100vh / var(--skala-ui));
+  }
+  #app .w-screen {
+    width: calc(100vw / var(--skala-ui));
+  }
+}
+
+/*
   RequiredIndicator z frappe-ui renderuje przy kazdym wymaganym polu
   <span aria-hidden="true" class="text-ink-red-6 ...">*</span> i zaraz po nim
   <span class="sr-only">(required)</span>. sr-only to position:absolute bez

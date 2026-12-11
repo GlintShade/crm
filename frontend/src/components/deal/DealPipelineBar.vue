@@ -411,6 +411,7 @@
 import { Badge, Button, FormControl, Popover, call, createResource, toast } from 'frappe-ui'
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { getFormat } from '@/utils'
+import { skalaUI } from '@/utils/skalaUI'
 import { statusesStore } from '@/stores/statuses'
 import {
   bandMode,
@@ -628,8 +629,12 @@ function updateSeamMask() {
   // szerokości panelu (na wypadek gdyby tab geometrycznie wystawał poza
   // panel — nie powinno się zdarzyć przy obecnym layoucie, ale maska nie ma
   // prawa "wyciec" poza własną ramkę panelu w żadnym scenariuszu).
-  const left = Math.max(0, maskLeftViewport - panelRect.left)
-  const width = Math.min(panelRect.width - left, maskRightViewport - maskLeftViewport)
+  // Piksele ekranu na piksele CSS w pomniejszonym #app (ops#459).
+  const skala = skalaUI()
+  const leftEkran = Math.max(0, maskLeftViewport - panelRect.left)
+  const left = leftEkran / skala
+  const width =
+    Math.min(panelRect.width - leftEkran, maskRightViewport - maskLeftViewport) / skala
 
   seamMaskLeft.value = left
   seamMaskWidth.value = width

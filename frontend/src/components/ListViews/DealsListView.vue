@@ -398,6 +398,7 @@ import { isTranslatable, formatDuration } from '@/utils'
 import { liczbaSegmentow, segmentyWypelnione } from '@/utils/pasekEtapu'
 import { kropkiOdbiorcow } from '@/utils/rozliczenia'
 import { tekstLicznika } from '@/utils/dealPodzadania'
+import { skalaUI } from '@/utils/skalaUI'
 import {
   Avatar,
   ListView,
@@ -559,7 +560,7 @@ function szerokoscTresci(el) {
   const prostokat = zakres.getBoundingClientRect()
   zakres.detach?.()
   if (!prostokat || (prostokat.width === 0 && prostokat.height === 0)) return 0
-  return prostokat.width
+  return prostokat.width / skalaUI() // piksele CSS, nie ekranu (ops#459)
 }
 
 function autoDopasujKolumny() {
