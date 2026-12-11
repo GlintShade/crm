@@ -2,16 +2,18 @@
   <div
     v-if="showGroupedRows"
     ref="grupyEl"
-    class="mx-3 mt-2 h-full overflow-y-auto sm:mx-5"
+    class="mx-3 h-full overflow-y-auto sm:mx-5"
+    :class="{ 'mt-2': !$slots.naglowek }"
   >
-    <div v-if="wirtualne" :style="szkielet">
+    <div v-if="wirtualne" :style="szkielet" :class="{ 'w-max min-w-full': $slots.naglowek }">
+      <slot name="naglowek" />
       <div class="szkielet szkielet-gora" :style="grupy.odstepy.gora" />
       <div
         v-for="{ v, e, r } in grupy.widoczne"
         :key="e.key"
         :ref="grupy.mierz"
         :data-index="v.index"
-        :class="[e.klasa, e.typ === 'wiersz' && !r ? 'szkielet' : '']"
+        :class="[e.klasa, e.typ === 'wiersz' && !r ? 'szkielet' : '', e.typ === 'naglowek' ? 'grupa-naglowek' : '']"
         :style="e.typ === 'wiersz' && !r ? ZASTEPCZY : null"
       >
         <GrupaNaglowek
@@ -91,7 +93,8 @@
     class="mx-3 sm:mx-5"
     @scroll="handleScroll"
   >
-    <div v-if="wirtualne" :style="szkielet">
+    <div v-if="wirtualne" :style="szkielet" :class="{ 'w-max min-w-full': $slots.naglowek }">
+      <slot name="naglowek" />
       <div class="szkielet szkielet-gora" :style="plaska.odstepy.gora" />
       <div
         v-for="{ v, e, r } in plaska.widoczne"
@@ -162,6 +165,9 @@ const props = defineProps({
   // komponentu; bez niej lista ma dokladnie stary znacznik (Szanse, Zadania...).
   wirtualne: { type: Boolean, default: false },
 })
+// ops#463: slot `naglowek` (tylko lista leadow) rysuje naglowek wewnatrz kontenera
+// przewijania, w jednym bloku w-max z wierszami. Wtedy ten kontener przewija w obu
+// osiach i komorki moga byc position: sticky (zamrozenie kolumn w LeadsListView).
 
 const reactivieRows = ref(props.rows)
 
